@@ -1,11 +1,18 @@
 {% extends "base.html" %}
+{% from "_customer_fields.html" import channel_badges %}
+{% from "_icons.html" import icon %}
 {% block content %}
 <h1>Send-runde · {{ season.name }}</h1>
-<p class="small">Trykk på en kunde: Meldinger åpnes med ferdig tekst til én mottaker. Send, gå tilbake hit og ta neste. Avkryssingen huskes bare på denne telefonen.</p>
+<p class="small">Trykk på en kunde: Meldinger åpnes med ferdig tekst til én mottaker. Kunder uten telefon (Messenger eller Finn) får bare «Kopier tekst». Send, gå tilbake hit og ta neste. Avkryssingen huskes bare på denne telefonen.</p>
 {% for it in items %}
 <div class="card sendrow" data-sent-key="send-{{ season.id }}-{{ it.c.id }}">
-  <div class="row"><strong>{{ it.c.name }}</strong><span class="sent-mark">{{ it.c.phone }}</span></div>
-  <div class="copy-row"><a class="btn" href="{{ it.link }}" data-ext data-mark-sent>✉︎ Send SMS</a><button type="button" class="btn ghost tiny" data-copy="{{ it.text }}" data-mark-sent>Kopier</button></div>
+  <div class="row"><strong>{{ it.c.name }}</strong><span class="sent-mark">{{ channel_badges(it.c) }}</span></div>
+  {% if it.c.phone %}
+  <div class="row"><span class="phone-num">{{ it.c.phone }}</span><button type="button" class="btn ghost tiny" data-copy="{{ it.c.phone }}">Kopier nummer</button></div>
+  <div class="copy-row"><a class="btn" href="{{ it.link }}" target="_blank" rel="noopener" data-ext data-mark-sent>{{ icon("melding") }} Send SMS</a><button type="button" class="btn ghost tiny" data-copy="{{ it.text }}" data-mark-sent>Kopier tekst</button></div>
+  {% else %}
+  <button type="button" class="btn ghost full" data-copy="{{ it.text }}" data-mark-sent>Kopier tekst</button>
+  {% endif %}
 </div>
 {% else %}<p class="empty">Ingen å sende til – alle har reservert eller reservert seg mot meldinger.</p>{% endfor %}
 {% endblock %}

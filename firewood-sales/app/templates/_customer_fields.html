@@ -1,0 +1,18 @@
+{# Kundefelt brukt i «Ny kunde», «Endre kunde» og ny kunde inne i «Ny reservasjon» (prefix «new_»). #}
+{% macro customer_fields(c=None, prefix="", require_name=True) -%}
+<label>Navn<input name="{{ prefix }}name" {% if require_name %}required{% endif %} autocomplete="off" value="{{ c.name if c else '' }}"></label>
+<label>Telefon<input name="{{ prefix }}phone" inputmode="tel" autocomplete="off" value="{{ c.phone if c else '' }}"></label>
+<label>E-post<input name="{{ prefix }}email" inputmode="email" autocomplete="off" value="{{ c.email if c else '' }}"></label>
+<label>Adresse<input name="{{ prefix }}address" autocomplete="off" placeholder="Gate/vei og nummer" value="{{ c.address if c else '' }}"></label>
+<div class="postrow">
+  <label>Postnummer<input name="{{ prefix }}postcode" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" title="Fire siffer, f.eks. 0150" autocomplete="off" value="{{ c.postcode if c else '' }}"></label>
+  <label>Poststed<input name="{{ prefix }}city" autocomplete="off" value="{{ c.city if c else '' }}"></label>
+</div>
+<div class="small">Tok kontakt via</div>
+<label class="check"><input type="checkbox" name="{{ prefix }}via_messenger" value="1" {% if c and c.via_messenger %}checked{% endif %}> Messenger</label>
+<label class="check"><input type="checkbox" name="{{ prefix }}via_finn" value="1" {% if c and c.via_finn %}checked{% endif %}> Finn</label>
+{%- endmacro %}
+
+{% macro channel_badges(c) -%}
+{% for ch in contact_channels(c) %}<span class="badge via-{{ ch|lower }}">{{ ch }}</span> {% endfor %}
+{%- endmacro %}

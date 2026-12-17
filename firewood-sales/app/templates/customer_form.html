@@ -1,11 +1,10 @@
 {% extends "base.html" %}
+{% from "_customer_fields.html" import customer_fields %}
 {% block content %}
 <h1>{{ 'Endre kunde' if c else 'Ny kunde' }}</h1>
+{% if not c %}<p class="small">Bare navn må fylles ut. Resten kan du legge til senere under «Endre» på kundekortet.</p>{% endif %}
 <form method="post" action="{{ base }}/kunder/{{ c.id ~ '/endre' if c else 'ny' }}" class="card stack">
-  <label>Navn<input name="name" required value="{{ c.name if c else '' }}"></label>
-  <label>Telefon<input name="phone" inputmode="tel" value="{{ c.phone if c else '' }}"></label>
-  <label>E-post<input name="email" inputmode="email" value="{{ c.email if c else '' }}"></label>
-  <label>Adresse<input name="address" value="{{ c.address if c else '' }}"></label>
+  {{ customer_fields(c) }}
   <label>Notat<textarea name="notes" rows="3" placeholder="Hold det saklig – kunden har rett til innsyn">{{ c.notes if c else '' }}</textarea></label>
   <label class="check"><input type="checkbox" name="no_messages" value="1" {% if c and c.no_messages %}checked{% endif %}> Ønsker ikke meldinger (holdes utenfor utsendelser)</label>
   <button class="btn primary">Lagre</button>

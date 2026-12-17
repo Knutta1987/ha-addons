@@ -46,6 +46,8 @@ templates.env.filters["dato"] = db.fmt_date
 templates.env.globals["PHASES"] = db.PHASES
 templates.env.globals["PHASE_NAMES"] = db.PHASE_NAMES
 templates.env.globals["METHOD_NAMES"] = db.METHOD_NAMES
+templates.env.globals["full_address"] = db.full_address
+templates.env.globals["contact_channels"] = db.contact_channels
 
 
 @app.middleware("http")
@@ -55,6 +57,14 @@ async def only_ingress(request: Request, call_next):
         if host not in ALLOWED_IPS:
             return PlainTextResponse("Kun tilgjengelig via Home Assistant", status_code=403)
     return await call_next(request)
+
+
+def customer_fields(form, prefix: str = "") -> dict:
+    """Kundefeltene fra et skjema. Ny kunde i reservasjonsskjemaet bruker prefikset «new_»."""
+    g = lambda k: (form.get(prefix + k) or "").strip()
+    return {"name": g("name"), "phone": g("phone"), "email": g("email"), "address": g("address"),
+            "postcode": g("postcode"), "city": g("city"), "via_messenger": bool(g("via_messenger")),
+            "via_finn": bool(g("via_finn"))}
 
 
 def base(request: Request) -> str:
@@ -149,11 +159,11 @@ async def reservation_new(request: Request):
     with db.connect() as conn:
         cid = to_int(form.get("customer_id"))
         if not cid:
-            name = (form.get("new_name") or "").strip()
-            if not name:
+            f = customer_fields(form, "new_")
+            if not f["name"]:
                 return go(request, "/reservasjoner/ny", "Velg en kunde eller skriv inn navn")
-            cid = db.add_customer(conn, name, form.get("new_phone", ""), form.get("new_email", ""),
-                                  form.get("new_address", ""))
+            cid = db.add_customer(conn, f["name"], f["phone"], f["email"], f["address"], postcode=f["postcode"],
+                                  city=f["city"], via_messenger=f["via_messenger"], via_finn=f["via_finn"])
             db.add_log(conn, "Kunde opprettet", customer_id=cid)
         lines = []
         for p in conn.execute("SELECT id, price FROM products").fetchall():
@@ -185,12 +195,12 @@ async def reservation_detail(request: Request, rid: int):
         products = conn.execute("SELECT * FROM products ORDER BY sort, name").fetchall()
         seasons = db.seasons(conn)
         sms = {}
-        if r["phone"] and not r["anonymized"]:
+        if (r["phone"] or r["via_messenger"] or r["via_finn"]) and not r["anonymized"]:
             for key, label in db.TEMPLATE_LABELS.items():
                 if key == "sms_aapen":
                     continue
                 text = db.fill_template(conn, key, rid, opts)
-                sms[label] = {"link": db.sms_link(r["phone"], text), "text": text}
+                sms[label] = {"link": db.sms_link(r["phone"], text) if r["phone"] else "", "text": text}
     return render(request, "reservation.html", r=r, money=money, ds=ds, lines=lines, payments=payments,
                   installments=installments, logrows=logrows, stats=stats, sms=sms, products=products,
                   seasons=seasons, today=db.today().isoformat(), default_due_days=opts["default_due_days"])
@@ -395,7 +405,7 @@ async def customers_search(q: str = ""):
         out = []
         for c in db.search_customers(conn, q):
             s = db.customer_stats(conn, c["id"])
-            out.append({"id": c["id"], "name": c["name"], "phone": c["phone"], "address": c["address"],
+            out.append({"id": c["id"], "name": c["name"], "phone": c["phone"], "address": db.full_address(c),
                         "total": s["total"], "cancelled": s["cancelled"], "warn": s["warn"], "balance": s["balance"]})
     return JSONResponse(out)
 
@@ -406,10 +416,15 @@ async def customer_new_form(request: Request):
 
 
 @app.post("/kunder/ny")
-async def customer_new(request: Request, name: str = Form(...), phone: str = Form(""), email: str = Form(""),
-                       address: str = Form(""), notes: str = Form(""), no_messages: str = Form("")):
+async def customer_new(request: Request):
+    form = await request.form()
+    f = customer_fields(form)
+    if not f["name"]:
+        return go(request, "/kunder/ny", "Ikke lagret: kunden må ha et navn")
     with db.connect() as conn:
-        cid = db.add_customer(conn, name, phone, email, address, notes, no_messages=bool(no_messages))
+        cid = db.add_customer(conn, f["name"], f["phone"], f["email"], f["address"], form.get("notes", ""),
+                              no_messages=bool(form.get("no_messages")), postcode=f["postcode"], city=f["city"],
+                              via_messenger=f["via_messenger"], via_finn=f["via_finn"])
         db.add_log(conn, "Kunde opprettet", customer_id=cid)
     return go(request, f"/kunder/{cid}", "Kunde lagret")
 
@@ -432,10 +447,10 @@ async def customer_detail(request: Request, cid: int):
             res.append(d)
         logrows = conn.execute("SELECT * FROM log WHERE customer_id=? AND reservation_id IS NULL ORDER BY id DESC", (cid,)).fetchall()
         sms_open = None
-        if c["phone"] and not c["no_messages"]:
+        if (c["phone"] or c["via_messenger"] or c["via_finn"]) and not c["no_messages"] and not c["anonymized"]:
             season = db.current_season(conn)
             body = db.open_message(conn, c["name"], season["name"])
-            sms_open = {"link": db.sms_link(c["phone"], body), "text": body}
+            sms_open = {"link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body}
     return render(request, "customer.html", c=c, stats=stats, res=res, logrows=logrows,
                   tel=db.normalize_phone(c["phone"]), sms_open=sms_open)
 
@@ -448,11 +463,15 @@ async def customer_edit_form(request: Request, cid: int):
 
 
 @app.post("/kunder/{cid}/endre")
-async def customer_edit(request: Request, cid: int, name: str = Form(...), phone: str = Form(""), email: str = Form(""),
-                        address: str = Form(""), notes: str = Form(""), no_messages: str = Form("")):
+async def customer_edit(request: Request, cid: int):
+    form = await request.form()
+    f = customer_fields(form)
+    if not f["name"]:
+        return go(request, f"/kunder/{cid}/endre", "Ikke lagret: kunden må ha et navn")
     with db.connect() as conn:
-        conn.execute("UPDATE customers SET name=?, phone=?, email=?, address=?, notes=?, no_messages=? WHERE id=?",
-                     (name.strip(), phone.strip(), email.strip(), address.strip(), notes.strip(), int(bool(no_messages)), cid))
+        db.update_customer(conn, cid, f["name"], f["phone"], f["email"], f["address"], f["postcode"], f["city"],
+                           form.get("notes", ""), no_messages=bool(form.get("no_messages")),
+                           via_messenger=f["via_messenger"], via_finn=f["via_finn"])
         db.add_log(conn, "Kundeopplysninger endret", customer_id=cid)
     return go(request, f"/kunder/{cid}", "Kunde oppdatert")
 
@@ -608,7 +627,7 @@ async def settings_page(request: Request):
         seasons_ = db.seasons(conn)
         season = db.current_season(conn)
         recipients = conn.execute(
-            """SELECT COUNT(*) FROM customers c WHERE anonymized=0 AND no_messages=0 AND phone != ''
+            """SELECT COUNT(*) FROM customers c WHERE anonymized=0 AND no_messages=0 AND (phone != '' OR via_messenger=1 OR via_finn=1)
                AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.customer_id=c.id AND r.season_id=? AND r.status!='avbestilt')""",
             (season["id"],)).fetchone()[0]
     with db.connect() as conn:
@@ -678,12 +697,12 @@ async def send_round(request: Request):
     with db.connect() as conn:
         season = db.current_season(conn)
         rows = conn.execute(
-            """SELECT * FROM customers c WHERE anonymized=0 AND no_messages=0 AND phone != ''
+            """SELECT * FROM customers c WHERE anonymized=0 AND no_messages=0 AND (phone != '' OR via_messenger=1 OR via_finn=1)
                AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.customer_id=c.id AND r.season_id=? AND r.status!='avbestilt')
                ORDER BY name""",
             (season["id"],)).fetchall()
         items = []
         for c in rows:
             body = db.open_message(conn, c["name"], season["name"])
-            items.append({"c": c, "link": db.sms_link(c["phone"], body), "text": body})
+            items.append({"c": c, "link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body})
     return render(request, "send_round.html", items=items, season=season)

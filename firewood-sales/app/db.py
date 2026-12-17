@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -79,6 +80,10 @@ CREATE TABLE IF NOT EXISTS customers (
   phone TEXT DEFAULT '',
   email TEXT DEFAULT '',
   address TEXT DEFAULT '',
+  postcode TEXT DEFAULT '',
+  city TEXT DEFAULT '',
+  via_messenger INTEGER NOT NULL DEFAULT 0,
+  via_finn INTEGER NOT NULL DEFAULT 0,
   notes TEXT DEFAULT '',
   no_messages INTEGER NOT NULL DEFAULT 0,
   anonymized INTEGER NOT NULL DEFAULT 0,
@@ -175,9 +180,18 @@ def init_db(demo: bool = True) -> None:
         conn.executescript(SCHEMA)
         # 0.1.3: tilbakebetalinger lagret med positivt fortegn rettes
         conn.execute("UPDATE payments SET amount = -ABS(amount) WHERE method='tilbakebetalt' AND amount > 0")
+        # 0.3.0: postnummer, poststed og hvor kunden tok kontakt
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(customers)")}
+        for col, ddl in (("postcode", "TEXT DEFAULT ''"), ("city", "TEXT DEFAULT ''"),
+                         ("via_messenger", "INTEGER NOT NULL DEFAULT 0"), ("via_finn", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE customers ADD COLUMN {col} {ddl}")
+        if get_setting(conn, "address_split") is None:
+            split_old_addresses(conn)
+            set_setting(conn, "address_split", "1")
         # 0.2.0: testkunder får numre som ikke kan tilhøre noen
-        conn.execute("UPDATE customers SET phone=?, email='', address='Testveien 1, 0000 Testby' WHERE is_demo=1 AND name='Ola Testmann'", (TEST_PHONES[0],))
-        conn.execute("UPDATE customers SET phone=?, address='Prøvegata 2, 0000 Testby' WHERE is_demo=1 AND name='Kari Prøvesen'", (TEST_PHONES[1],))
+        conn.execute("UPDATE customers SET phone=?, email='' WHERE is_demo=1 AND name='Ola Testmann'", (TEST_PHONES[0],))
+        conn.execute("UPDATE customers SET phone=? WHERE is_demo=1 AND name='Kari Prøvesen'", (TEST_PHONES[1],))
         if conn.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
             seed_products(conn)
         if conn.execute("SELECT COUNT(*) FROM seasons").fetchone()[0] == 0:
@@ -185,6 +199,40 @@ def init_db(demo: bool = True) -> None:
         if demo and get_setting(conn, "demo_seeded") is None:
             seed_demo(conn)
             set_setting(conn, "demo_seeded", "1")
+
+
+_ADDR_RE = re.compile(r"^(.*\S)[,\s]+(\d{4})\s+(\D.*)$")
+
+
+def split_old_addresses(conn):
+    """Adresser fra før 0.3.0 lå i ett felt. «Gate 1, 1234 Sted» deles i adresse, postnummer og poststed.
+    Adresser som ikke følger mønsteret blir stående urørt i adressefeltet."""
+    rows = conn.execute("SELECT id, address FROM customers WHERE address != '' AND postcode = '' AND city = ''").fetchall()
+    for r in rows:
+        m = _ADDR_RE.match(r["address"].strip())
+        if m:
+            conn.execute("UPDATE customers SET address=?, postcode=?, city=? WHERE id=?",
+                         (m.group(1).strip(" ,"), m.group(2), m.group(3).strip(), r["id"]))
+
+
+def clean_postcode(value: str) -> str:
+    """Bare sifre, ledende null beholdes (f.eks. 0150)."""
+    return "".join(ch for ch in (value or "") if ch.isdigit())[:4]
+
+
+def full_address(c) -> str:
+    """Adresse, postnummer og poststed som én linje."""
+    place = " ".join(x for x in ((c["postcode"] or "").strip(), (c["city"] or "").strip()) if x)
+    return ", ".join(x for x in ((c["address"] or "").strip(), place) if x)
+
+
+def contact_channels(c) -> list:
+    out = []
+    if c["via_messenger"]:
+        out.append("Messenger")
+    if c["via_finn"]:
+        out.append("Finn")
+    return out
 
 
 def seed_products(conn):
@@ -220,8 +268,10 @@ def seed_demo(conn):
     prods = conn.execute("SELECT id, price FROM products ORDER BY sort").fetchall()
     for p in prods:
         conn.execute("INSERT OR IGNORE INTO stock(season_id, product_id, produced) VALUES (?,?,?)", (sid, p["id"], 10))
-    c1 = add_customer(conn, "Ola Testmann", TEST_PHONES[0], "ola@example.invalid", "Testveien 1, 0000 Testby", "Testkunde", demo=True)
-    c2 = add_customer(conn, "Kari Prøvesen", TEST_PHONES[1], "", "Prøvegata 2, 0000 Testby", "Testkunde – betaler i avdrag", demo=True)
+    c1 = add_customer(conn, "Ola Testmann", TEST_PHONES[0], "ola@example.invalid", "Testveien 1", "Testkunde", demo=True,
+                      postcode="0000", city="Testby")
+    c2 = add_customer(conn, "Kari Prøvesen", TEST_PHONES[1], "", "Prøvegata 2", "Testkunde – betaler i avdrag", demo=True,
+                      postcode="0000", city="Testby", via_finn=True)
     t = today()
     # Ola: levert, ikke betalt, forfalt
     r1 = add_reservation(conn, c1, sid, [(prods[2]["id"], 2, prods[2]["price"])], "levering", 300, "Testreservasjon")
@@ -352,12 +402,25 @@ def normalize_phone(phone: str) -> str:
     return digits
 
 
-def add_customer(conn, name, phone="", email="", address="", notes="", demo=False, no_messages=False):
+def add_customer(conn, name, phone="", email="", address="", notes="", demo=False, no_messages=False,
+                 postcode="", city="", via_messenger=False, via_finn=False):
     cur = conn.execute(
-        "INSERT INTO customers(name, phone, email, address, notes, is_demo, no_messages, created) VALUES (?,?,?,?,?,?,?,?)",
-        (name.strip(), phone.strip(), email.strip(), address.strip(), notes.strip(), int(demo), int(no_messages), now_str()),
+        """INSERT INTO customers(name, phone, email, address, postcode, city, via_messenger, via_finn,
+                                 notes, is_demo, no_messages, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (name.strip(), phone.strip(), email.strip(), address.strip(), clean_postcode(postcode), city.strip(),
+         int(bool(via_messenger)), int(bool(via_finn)), notes.strip(), int(demo), int(no_messages), now_str()),
     )
     return cur.lastrowid
+
+
+def update_customer(conn, cid, name, phone="", email="", address="", postcode="", city="", notes="",
+                    no_messages=False, via_messenger=False, via_finn=False):
+    conn.execute(
+        """UPDATE customers SET name=?, phone=?, email=?, address=?, postcode=?, city=?, notes=?, no_messages=?,
+                                via_messenger=?, via_finn=? WHERE id=?""",
+        (name.strip(), phone.strip(), email.strip(), address.strip(), clean_postcode(postcode), city.strip(),
+         notes.strip(), int(bool(no_messages)), int(bool(via_messenger)), int(bool(via_finn)), cid),
+    )
 
 
 def search_customers(conn, q, limit=8):
@@ -409,7 +472,8 @@ def delete_customer(conn, customer_id):
 
 def anonymize_customer(conn, customer_id):
     conn.execute(
-        """UPDATE customers SET name=?, phone='', email='', address='', notes='', anonymized=1, no_messages=1
+        """UPDATE customers SET name=?, phone='', email='', address='', postcode='', city='', notes='', via_messenger=0, via_finn=0,
+               anonymized=1, no_messages=1
            WHERE id=?""",
         (f"Slettet kunde #{customer_id}", customer_id),
     )
@@ -475,7 +539,8 @@ def lines_text(conn, rid):
 
 def get_reservation(conn, rid):
     return conn.execute(
-        """SELECT r.*, c.name AS customer_name, c.phone, c.email, c.address, c.no_messages, c.anonymized,
+        """SELECT r.*, c.name AS customer_name, c.phone, c.email, c.address, c.postcode, c.city, c.via_messenger, c.via_finn,
+                  c.no_messages, c.anonymized,
                   s.name AS season_name, s.last_delivery
            FROM reservations r JOIN customers c ON c.id=r.customer_id JOIN seasons s ON s.id=r.season_id
            WHERE r.id=?""",

@@ -40,7 +40,7 @@ code { background: var(--surface2); padding: 2px 6px; border-radius: 6px; font-s
   background: var(--surface); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
 }
 .bottom a { flex: 1; display: flex; flex-direction: column; align-items: center; color: var(--muted); font-size: .72rem; padding: 4px 0; }
-.bottom a span { font-size: 1.25rem; line-height: 1.2; }
+.bottom a > svg { width: 24px; height: 24px; margin-bottom: 2px; }
 .bottom a.on { color: var(--orange-hi); }
 .bottom a.fab {
   flex: 0 0 58px; height: 58px; margin-top: -26px; border-radius: 50%; background: var(--orange); color: #1b1206;
@@ -204,3 +204,24 @@ details[open] > summary { margin-bottom: 8px; }
   .card { border: 0; background: #fff; color: #000; }
   .printable h2, .printable h3 { color: #000; }
 }
+
+/* 0.3.0 */
+.ico { width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: 0 0 auto; }
+.btn .ico { margin-right: 4px; }
+.top-link .ico { width: 24px; height: 24px; vertical-align: middle; }
+.bottom a.fab .ico { width: 28px; height: 28px; margin: 0; stroke-width: 2.4; }
+.plusmenu {
+  position: fixed; z-index: 11; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom));
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 6px; min-width: 240px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+}
+.plusmenu a { display: flex; align-items: center; gap: 10px; padding: 14px 14px; color: var(--text); border-radius: 12px; font-weight: 600; }
+.plusmenu a + a { border-top: 1px solid var(--line); }
+.plusmenu a .ico { width: 22px; height: 22px; color: var(--orange-hi); }
+.plusmenu a .sub { display: block; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.postrow { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; }
+.addmissing { display: block; margin: 6px 0 10px; color: var(--orange-hi); font-weight: 600; }
+.card.contact .row { align-items: center; }
+.phone-num { font-size: 1.15rem; font-weight: 600; letter-spacing: .02em; user-select: all; -webkit-user-select: all; }
+.badge.via-messenger { border: 1px solid #5b8def; color: #a9c3ff; }
+.badge.via-finn { border: 1px solid #3fb6c9; color: #9fe3ee; }

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block content %}
 <h1>Lager · {{ season.name }}</h1>
 <p class="small">Trykk «+1» hver gang en sekk er pakket. Ledig = beholdning − reservert.</p>
@@ -28,7 +29,7 @@
   <label>Siste utlevering<input type="date" name="last_delivery" value="{{ season.last_delivery or '' }}"></label>
   <button class="btn primary">Lagre</button>
 </form>
-{% if season.phase == 'torker' %}<a class="btn full" href="{{ base }}/utsending">✉︎ Send «reservasjon åpen» til tidligere kunder</a>{% endif %}
+{% if season.phase == 'torker' %}<a class="btn full" href="{{ base }}/utsending">{{ icon("melding") }} Send «reservasjon åpen» til tidligere kunder</a>{% endif %}
 
 <h2>Sesonger</h2>
 <section class="card">

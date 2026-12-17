@@ -19,6 +19,8 @@
   Telefon: {{ c.phone or '–' }}<br>
   E-post: {{ c.email or '–' }}<br>
   Adresse: {{ c.address or '–' }}<br>
+  Postnummer og poststed: {{ [c.postcode, c.city]|select|join(' ') or '–' }}<br>
+  Tok kontakt via: {{ contact_channels(c)|join(', ') or '–' }}<br>
   Ønsker ikke meldinger: {{ 'Ja' if c.no_messages else 'Nei' }}<br>
   Registrert: {{ c.created | dato }}</p>
   {% if c.notes %}<p>Notat: {{ c.notes }}</p>{% endif %}

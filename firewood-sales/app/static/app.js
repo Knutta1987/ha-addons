@@ -129,19 +129,24 @@
     });
   }
 
-  // sms:/tel:-lenker: appen vises i en ramme i Home Assistant, og rammen kan stoppe slike lenker.
-  // Prøv toppvinduet først, deretter nytt vindu, deretter vanlig navigasjon.
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest("a[data-ext]");
-    if (!a) return;
-    var href = a.getAttribute("href");
-    e.preventDefault();
-    try {
-      if (window.top && window.top !== window) { window.top.location.href = href; return; }
-    } catch (err) {}
-    try { var w = window.open(href, "_blank"); if (w) return; } catch (err) {}
-    window.location.href = href;
-  });
+  // sms:/tel:-lenker har target="_blank". Appen vises i en ramme i Home Assistant, og HA-appen på iPhone
+  // sender lenker som åpnes i nytt vindu videre til telefonen (Meldinger / Telefon). Derfor lar vi
+  // nettleseren gjøre jobben selv og stopper ikke klikket her.
+
+  // ＋ i bunnmenyen: velg ny reservasjon eller ny kunde
+  var plusBtn = document.getElementById("plusbtn");
+  var plusMenu = document.getElementById("plusmenu");
+  if (plusBtn && plusMenu) {
+    plusBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      plusMenu.classList.toggle("hidden");
+    });
+    document.addEventListener("click", function (e) {
+      if (plusMenu.classList.contains("hidden")) return;
+      if (e.target.closest && (e.target.closest("#plusmenu") || e.target.closest("#plusbtn"))) return;
+      plusMenu.classList.add("hidden");
+    });
+  }
 
   // Kopier tekst
   function copyText(text, btn) {

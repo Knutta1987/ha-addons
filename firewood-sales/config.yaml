@@ -1,5 +1,5 @@
 name: Vedsalg
-version: "0.2.0"
+version: "0.3.0"
 slug: firewood_sales
 description: Kundesystem for vedsalg – kunder, sesonger, reservasjoner, lager, innbetalinger og varsler.
 arch:

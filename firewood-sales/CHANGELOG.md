@@ -1,5 +1,15 @@
 # Endringer
 
+## 0.3.0
+- Adressen er delt i Adresse, Postnummer og Poststed. Adresser som allerede er lagret, deles automatisk når de følger mønsteret «Gate 1, 1234 Sted». Andre blir stående urørt.
+- Avkryssing for hvor kunden tok kontakt: «Messenger» og «Finn». Vises som merker i kundelisten, på kundekortet og på reservasjonen.
+- Meldingstekstene kan kopieres også for kunder uten telefonnummer (Messenger/Finn), også i send-runden.
+- Ny kunde uten bestilling: ＋ i bunnmenyen lar deg velge «Ny reservasjon» eller «Ny kunde».
+- Tydeligere «Endre»-knapp og «＋ Legg til …» på kundekortet når opplysninger mangler.
+- Telefonnummeret vises ved Ring/SMS med egen «Kopier nummer»-knapp.
+- SMS- og Ring-knappene åpnes nå på en annen måte, slik at HA-appen på iPhone sender dem videre til Meldinger og Telefon.
+- Nye, egentegnede ikoner som ser like ut på alle enheter (bl.a. personer for Kunder og vedkubber for Lager).
+
 ## 0.2.0
 - Tilbakeknapp øverst til venstre.
 - SMS- og ring-knapper åpnes utenfor HA-rammen, og alle meldinger kan kopieres med «Kopier».

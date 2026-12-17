@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge, pay_badge %}
+{% from "_customer_fields.html" import channel_badges %}
+{% from "_icons.html" import icon %}
 {% block content %}
 <div class="head-row">
   <div>
     <a class="small" href="{{ base }}/kunder/{{ r.customer_id }}">← {{ r.customer_name }}</a>
     <h1>{{ r.season_name }} · {{ 'Levering' if r.delivery_type == 'levering' else 'Henting' }}</h1>
-    <div>{{ status_badge(r.status) }} {% if r.status != 'avbestilt' %}{{ pay_badge(money) }}{% endif %}</div>
+    <div>{{ status_badge(r.status) }} {% if r.status != 'avbestilt' %}{{ pay_badge(money) }}{% endif %} {{ channel_badges(r) }}</div>
   </div>
 </div>
 
@@ -130,16 +132,29 @@
 {% endif %}
 
 {% if sms %}
-<h2>Send SMS</h2>
+<h2>{{ 'Send SMS' if r.phone else 'Meldinger' }}</h2>
 <section class="stack">
+  {% if r.phone %}
+  <div class="card contact">
+    <div class="row"><span class="phone-num">{{ r.phone }}</span><button type="button" class="btn ghost tiny" data-copy="{{ r.phone }}">Kopier nummer</button></div>
+    <a class="btn ghost full" href="tel:{{ r.phone }}" target="_blank" rel="noopener" data-ext>{{ icon("ring") }} Ring</a>
+  </div>
+  {% endif %}
   {% for label, item in sms.items() %}
+  {% if item.link %}
   <div class="copy-row">
-    <a class="btn" href="{{ item.link }}" data-ext>✉︎ {{ label }}</a>
+    <a class="btn" href="{{ item.link }}" target="_blank" rel="noopener" data-ext>{{ icon("melding") }} {{ label }}</a>
     <button type="button" class="btn ghost tiny" data-copy="{{ item.text }}">Kopier</button>
   </div>
+  {% else %}
+  <button type="button" class="btn ghost full" data-copy="{{ item.text }}">Kopier «{{ label }}»</button>
+  {% endif %}
   {% endfor %}
-  <a class="btn ghost full" href="tel:{{ r.phone }}" data-ext>✆ Ring</a>
-  <p class="small">Åpner ikke SMS-appen seg? Trykk «Kopier» og lim inn teksten i en melding.</p>
+  {% if r.phone %}
+  <p class="small">Åpner ikke SMS-appen seg? Trykk «Kopier nummer», så «Kopier» ved meldingen, og lim inn begge i Meldinger.</p>
+  {% else %}
+  <p class="small">Kunden har ikke telefonnummer. Kopier teksten og lim den inn i {{ contact_channels(r)|join(" eller ") }}.</p>
+  {% endif %}
 </section>
 {% endif %}
 
