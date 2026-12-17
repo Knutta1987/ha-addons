@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121a14">
+<title>{% block title %}Vedsalg{% endblock %}</title>
+<link rel="stylesheet" href="{{ base }}/static/style.css?v=2">
+</head>
+<body>
+<header class="top">
+  {% if request.url.path not in ['/', ''] %}<button type="button" class="back" id="backbtn" aria-label="Tilbake">‹</button>{% endif %}
+  <a href="{{ base }}/" class="brand">
+    <img src="{{ base }}/static/logo.png" alt="" onerror="this.style.display='none'">
+    <span>Vedsalg</span>
+  </a>
+  <a href="{{ base }}/innstillinger" class="top-link" aria-label="Innstillinger">⚙︎</a>
+</header>
+
+{% if msg %}<div class="toast{% if msg.startswith('Ikke ') or msg.startswith('Ingen varslings') or msg.startswith('Klarte ikke') %} long warnmsg{% endif %}" role="status">{{ msg }}</div>{% endif %}
+
+<main>
+{% block content %}{% endblock %}
+</main>
+
+<nav class="bottom">
+  <a href="{{ base }}/" class="{% if request.url.path in ['/', ''] %}on{% endif %}"><span>◉</span>Oversikt</a>
+  <a href="{{ base }}/reservasjoner" class="{% if request.url.path.startswith('/reservasjoner') and not request.url.path.endswith('/ny') %}on{% endif %}"><span>☰</span>Reservasjoner</a>
+  <a href="{{ base }}/reservasjoner/ny" class="fab" aria-label="Ny reservasjon">＋</a>
+  <a href="{{ base }}/kunder" class="{% if request.url.path.startswith('/kunder') %}on{% endif %}"><span>☺</span>Kunder</a>
+  <a href="{{ base }}/sesonger" class="{% if request.url.path.startswith('/sesonger') or request.url.path.startswith('/produkter') %}on{% endif %}"><span>▦</span>Lager</a>
+</nav>
+<script>window.BASE = "{{ base }}";</script>
+<script src="{{ base }}/static/app.js?v=2"></script>
+</body>
+</html>

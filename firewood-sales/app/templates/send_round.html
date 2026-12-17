@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Send-runde · {{ season.name }}</h1>
+<p class="small">Trykk på en kunde: Meldinger åpnes med ferdig tekst til én mottaker. Send, gå tilbake hit og ta neste. Avkryssingen huskes bare på denne telefonen.</p>
+{% for it in items %}
+<div class="card sendrow" data-sent-key="send-{{ season.id }}-{{ it.c.id }}">
+  <div class="row"><strong>{{ it.c.name }}</strong><span class="sent-mark">{{ it.c.phone }}</span></div>
+  <div class="copy-row"><a class="btn" href="{{ it.link }}" data-ext data-mark-sent>✉︎ Send SMS</a><button type="button" class="btn ghost tiny" data-copy="{{ it.text }}" data-mark-sent>Kopier</button></div>
+</div>
+{% else %}<p class="empty">Ingen å sende til – alle har reservert eller reservert seg mot meldinger.</p>{% endfor %}
+{% endblock %}

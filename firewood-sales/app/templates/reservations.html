@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import res_card %}
+{% block content %}
+<h1>Reservasjoner</h1>
+<form class="filters" method="get">
+  <select name="sesong" onchange="this.form.submit()">
+    {% for s in seasons %}<option value="{{ s.id }}" {% if sid == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+    <option value="alle" {% if sid is none %}selected{% endif %}>Alle sesonger</option>
+  </select>
+  <select name="status" onchange="this.form.submit()">
+    <option value="">Alle statuser</option>
+    <option value="reservert" {% if status == 'reservert' %}selected{% endif %}>Ikke levert</option>
+    <option value="levert" {% if status == 'levert' %}selected{% endif %}>Levert</option>
+    <option value="ubetalt" {% if status == 'ubetalt' %}selected{% endif %}>Ikke ferdig betalt</option>
+    <option value="avbestilt" {% if status == 'avbestilt' %}selected{% endif %}>Avbestilt</option>
+  </select>
+  <input type="search" name="q" value="{{ q }}" placeholder="Søk navn">
+</form>
+<p class="small">{{ rows|length }} reservasjoner</p>
+{% for r in rows %}{{ res_card(r, base) }}{% else %}<p class="empty">Ingen reservasjoner her.</p>{% endfor %}
+{% endblock %}

@@ -1,0 +1,25 @@
+{% macro status_badge(status) -%}
+<span class="badge st-{{ status }}">{{ {'reservert':'Reservert','levert':'Levert','avbestilt':'Avbestilt'}[status] or status }}</span>
+{%- endmacro %}
+
+{% macro pay_badge(m) -%}
+<span class="badge pay-{{ m.status }}">{{ {'ubetalt':'Ubetalt','delbetalt':'Delbetalt','betalt':'Betalt','avbestilt':'—','tilgode':'Tilgode','overbetalt':'Overbetalt'}[m.status] }}</span>
+{%- endmacro %}
+
+{% macro res_card(r, base) -%}
+<a class="card res {% if r.status == 'avbestilt' %}muted{% endif %}" href="{{ base }}/reservasjoner/{{ r.id }}">
+  <div class="row">
+    <strong>{{ r.customer_name }}</strong>
+    <span class="amount">{{ r.money.total | kr }} kr</span>
+  </div>
+  <div class="small">{{ r.lines }}</div>
+  <div class="row small">
+    <span>{{ status_badge(r.status) }} {% if r.status != 'avbestilt' %}{{ pay_badge(r.money) }}{% endif %}
+      {% if r.due and r.due.overdue %}<span class="badge pay-ubetalt">Forfalt {{ r.due.overdue | kr }} kr</span>{% endif %}</span>
+    <span>{{ r.season_name }} · {{ 'Levering' if r.delivery_type == 'levering' else 'Henting' }}</span>
+  </div>
+  {% if r.money.remaining > 0 and r.money.paid > 0 and r.status != 'avbestilt' %}
+  <div class="small">Gjenstår {{ r.money.remaining | kr }} kr</div>
+  {% endif %}
+</a>
+{%- endmacro %}

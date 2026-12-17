@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ 'Endre produkt' if p else 'Nytt produkt' }}</h1>
+<form method="post" action="{{ base }}/produkter/lagre" class="card stack">
+  <input type="hidden" name="pid" value="{{ p.id if p else '' }}">
+  <label>Navn<input name="name" required value="{{ p.name if p else '' }}" placeholder="F.eks. 40 L småsekk bjørk"></label>
+  <label>Beskrivelse<input name="description" value="{{ p.description if p else '' }}"></label>
+  <div class="grid3">
+    <label>Volum (L)<input name="volume_l" type="number" inputmode="numeric" value="{{ p.volume_l if p and p.volume_l else '' }}"></label>
+    <label>Lengde (cm)<input name="length_cm" type="number" inputmode="numeric" value="{{ p.length_cm if p and p.length_cm else '' }}"></label>
+    <label>Pris (kr)<input name="price" type="number" inputmode="numeric" required value="{{ p.price if p else '' }}"></label>
+  </div>
+  <label>Treslag<input name="wood" value="{{ p.wood if p else '' }}" placeholder="Bjørk, eik, blandet …"></label>
+  <label>Rekkefølge<input name="sort" type="number" inputmode="numeric" value="{{ p.sort if p else 10 }}"></label>
+  <label class="check"><input type="checkbox" name="active" value="1" {% if not p or p.active %}checked{% endif %}> Aktiv (vises ved nye reservasjoner)</label>
+  <p class="small">Prisendringer påvirker ikke reservasjoner som allerede er lagret.</p>
+  <button class="btn primary">Lagre</button>
+</form>
+{% endblock %}

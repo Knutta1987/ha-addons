@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Innstillinger</h1>
+
+<h2>Home Assistant</h2>
+<section class="card stack">
+  {% if ha_enabled %}
+  <div class="row"><span>Varsler sendes til</span>{% if opts.notify_service %}<code>{{ opts.notify_service }}</code>{% else %}<span class="neg">Ikke satt</span>{% endif %}</div>
+  <div class="row"><span>Standard betalingsfrist</span><span>{{ opts.default_due_days }} dager etter levering</span></div>
+  <div class="row"><span>Påminnelser sendes</span><span>kl. {{ opts.reminder_hour }}, gjentas hver {{ opts.repeat_reminder_days }}. dag</span></div>
+  <p class="small">Endres under fanen «Konfigurasjon» på appen i Home Assistant.</p>
+  <form method="post" action="{{ base }}/innstillinger/testvarsel"><button class="btn full">Send testvarsel</button></form>
+  <form method="post" action="{{ base }}/innstillinger/paaminnelser-naa"><button class="btn ghost full">Sjekk påminnelser nå</button></form>
+  {% else %}
+  <p class="small">Kjører utenfor Home Assistant – varsler og sensorer er av.</p>
+  {% endif %}
+</section>
+
+<h2>SMS-maler</h2>
+<form method="post" action="{{ base }}/innstillinger/maler" class="card stack">
+  <label>Avsender / signatur ({avsender})<input name="avsender" value="{{ avsender }}" placeholder="F.eks. «Mvh Navn, Gårdsnavn»"></label>
+  <p class="small">Felter som fylles inn: {fornavn} {navn} {produkter} {total} {gjenstar} {forfalt} {frist} {sesong} {siste_utlevering} {levering} {avsender}</p>
+  {% for k, label in labels.items() %}
+  <label>{{ label }}<textarea name="{{ k }}" rows="4">{{ tpls[k] }}</textarea></label>
+  {% endfor %}
+  <button class="btn primary">Lagre maler</button>
+</form>
+<form method="post" action="{{ base }}/innstillinger/maler/standard"><button class="btn ghost full" onclick="return confirm('Tilbakestille alle maler?')">Tilbakestill til standardtekster</button></form>
+
+<h2>Utsending</h2>
+<section class="card">
+  <p>{{ recipients }} kunder kan få «reservasjon åpen» for {{ season.name }} (har telefon, ikke reservert ennå, ikke reservert seg mot meldinger).</p>
+  <a class="btn full" href="{{ base }}/utsending">Start send-runde</a>
+</section>
+
+<h2>Personvern</h2>
+<section class="card">
+  <p class="small">Kunder uten bestilling på {{ opts.inactive_years }} år:</p>
+  {% for c in inactive %}<div class="row"><a href="{{ base }}/kunder/{{ c.id }}">{{ c.name }}</a><span class="small">{{ (c.last_order or c.created) | dato }}</span></div>
+  {% else %}<p class="empty">Ingen.</p>{% endfor %}
+</section>
+
+{% if demo_count %}
+<h2>Testdata</h2>
+<form method="post" action="{{ base }}/innstillinger/slett-testdata" class="card stack">
+  <p>Det finnes {{ demo_count }} testkunder. Når du er ferdig med å teste, slett dem her. Lageret for aktiv sesong nullstilles også.</p>
+  <input name="bekreft" placeholder="Skriv SLETT for å bekrefte" autocomplete="off">
+  <button class="btn danger">Slett testdata</button>
+</form>
+{% endif %}
+<p class="small center">Vedsalg v0.2.0</p>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Lager · {{ season.name }}</h1>
+<p class="small">Trykk «+1» hver gang en sekk er pakket. Ledig = beholdning − reservert.</p>
+{% for s in stock %}
+<div class="card stockcard">
+  <div class="row"><strong>{{ s.name }}</strong><span class="{% if s.free < 0 %}neg{% elif s.free > 0 %}pos{% endif %}">Ledig <strong>{{ s.free }}</strong></span></div>
+  <div class="small">Beholdning {{ s.produced }} · Reservert {{ s.reserved }} · Levert {{ s.delivered }}</div>
+  <div class="grid3">
+    <form method="post" action="{{ base }}/sesonger/lager"><input type="hidden" name="product_id" value="{{ s.id }}"><input type="hidden" name="delta" value="-1"><button class="btn ghost full">−1</button></form>
+    <form method="post" action="{{ base }}/sesonger/lager"><input type="hidden" name="product_id" value="{{ s.id }}"><input type="hidden" name="delta" value="1"><button class="btn primary full">+1 pakket</button></form>
+    <details class="setstock"><summary class="btn ghost full">Sett</summary>
+      <form method="post" action="{{ base }}/sesonger/lager/sett" class="inline"><input type="hidden" name="product_id" value="{{ s.id }}"><input name="produced" type="number" inputmode="numeric" value="{{ s.produced }}"><button class="btn">OK</button></form>
+    </details>
+  </div>
+</div>
+{% endfor %}
+<a class="btn ghost full" href="{{ base }}/produkter">Produkter og priser →</a>
+
+<h2>Fase for {{ season.name }}</h2>
+<form method="post" action="{{ base }}/sesonger/fase" class="card stack">
+  <input type="hidden" name="season_id" value="{{ season.id }}">
+  <div class="phases">
+    {% for key, label in PHASES %}
+    <label><input type="radio" name="phase" value="{{ key }}" {% if season.phase == key %}checked{% endif %}><span>{{ label }}</span></label>
+    {% endfor %}
+  </div>
+  <label>Siste utlevering<input type="date" name="last_delivery" value="{{ season.last_delivery or '' }}"></label>
+  <button class="btn primary">Lagre</button>
+</form>
+{% if season.phase == 'torker' %}<a class="btn full" href="{{ base }}/utsending">✉︎ Send «reservasjon åpen» til tidligere kunder</a>{% endif %}
+
+<h2>Sesonger</h2>
+<section class="card">
+  {% for s in rows %}
+  <div class="row">
+    <span>{{ s.name }} · <span class="small">{{ PHASE_NAMES[s.phase] }}</span></span>
+    {% if s.is_current %}<span class="badge st-levert">Aktiv</span>{% else %}
+    <form method="post" action="{{ base }}/sesonger/aktiv"><input type="hidden" name="season_id" value="{{ s.id }}"><button class="btn tiny ghost">Gjør aktiv</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+<details class="card">
+  <summary>＋ Ny sesong</summary>
+  <form method="post" action="{{ base }}/sesonger/ny" class="stack">
+    <label>Navn<input name="name" placeholder="2027/28" required></label>
+    <label>Siste utlevering<input type="date" name="last_delivery"></label>
+    <label class="check"><input type="checkbox" name="make_current" value="1" checked> Gjør til aktiv sesong</label>
+    <button class="btn primary">Opprett</button>
+  </form>
+</details>
+{% endblock %}

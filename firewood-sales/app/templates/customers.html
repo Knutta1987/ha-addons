@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="head-row">
+  <h1>Kunder</h1>
+  <a class="btn tiny" href="{{ base }}/kunder/ny">＋ Ny kunde</a>
+</div>
+<form method="get"><input type="search" name="q" value="{{ q }}" placeholder="Søk telefon eller navn"></form>
+<p class="small">{{ items|length }} kunder</p>
+{% for it in items %}
+<a class="card" href="{{ base }}/kunder/{{ it.c.id }}">
+  <div class="row"><strong>{{ it.c.name }}</strong>{% if it.stats.balance > 0 %}<span class="neg">{{ it.stats.balance | kr }} kr</span>{% endif %}</div>
+  <div class="row small"><span>{{ it.c.phone }}</span><span>{{ it.stats.total }} bestillinger{% if it.stats.cancelled %} · {{ it.stats.cancelled }} avbestilt{% endif %}</span></div>
+  {% if it.stats.warn %}<span class="badge pay-ubetalt">Mange avbestillinger</span>{% endif %}
+  {% if it.c.no_messages %}<span class="badge">Ønsker ikke meldinger</span>{% endif %}
+  {% if it.c.is_demo %}<span class="badge">Testkunde</span>{% endif %}
+</a>
+{% else %}<p class="empty">Ingen kunder funnet.</p>{% endfor %}
+{% endblock %}

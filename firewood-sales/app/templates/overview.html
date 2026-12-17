@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import res_card %}
+{% block content %}
+<section class="season-head">
+  <div>
+    <div class="label">Sesong {{ season.name }}</div>
+    <div class="phase">{{ PHASE_NAMES[season.phase] }}</div>
+  </div>
+  {% if season.last_delivery %}<div class="small right">Siste utlevering<br><strong>{{ season.last_delivery | dato }}</strong></div>{% endif %}
+</section>
+
+<section class="tiles">
+  <a class="tile" href="{{ base }}/reservasjoner?status=ubetalt&sesong=alle"><div class="label">Utestående</div><div class="big">{{ t.outstanding | kr }} kr</div></a>
+  <a class="tile {% if t.overdue %}warn{% endif %}" href="#forfalt"><div class="label">Forfalt</div><div class="big">{{ t.overdue | kr }} kr</div><div class="small">{{ t.overdue_count }} reservasjoner</div></a>
+  <a class="tile" href="{{ base }}/reservasjoner?status=reservert"><div class="label">Ikke levert</div><div class="big">{{ t.to_deliver }}</div></a>
+  <div class="tile"><div class="label">Innbetalt i sesongen</div><div class="small">Vipps <strong>{{ t.vipps | kr }}</strong> kr<br>Kontant <strong>{{ t.kontant | kr }}</strong> kr</div></div>
+</section>
+
+<div class="head-row"><h2>Lager</h2><a class="small" href="{{ base }}/sesonger" style="margin-top:28px">Juster →</a></div>
+{% if over_reserved %}<div class="alert">Flere reservert enn beholdning: {% for s in over_reserved %}{{ s.name }} ({{ s.free }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+<div class="card">
+  <table class="stock">
+    <tr><th></th><th>Beholdning</th><th>Reservert</th><th>Ledig</th></tr>
+    {% for s in stock %}
+    <tr>
+      <td>{{ s.name }}</td><td>{{ s.produced }}</td><td>{{ s.reserved }}</td>
+      <td class="{% if s.free < 0 %}neg{% elif s.free > 0 %}pos{% endif %}"><strong>{{ s.free }}</strong></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<h2 id="forfalt">Forfalte betalinger</h2>
+{% for r in overdue %}{{ res_card(r, base) }}{% else %}<p class="empty">Ingen forfalte betalinger 👍</p>{% endfor %}
+
+{% if soon %}
+<h2>Forfaller innen en uke</h2>
+{% for r in soon %}{{ res_card(r, base) }}{% endfor %}
+{% endif %}
+
+<h2>Ikke levert ({{ t.to_deliver }})</h2>
+{% for r in to_deliver %}{{ res_card(r, base) }}{% else %}<p class="empty">Alt er levert.</p>{% endfor %}
+{% if t.to_deliver > to_deliver|length %}<a class="btn ghost full" href="{{ base }}/reservasjoner?status=reservert">Vis alle</a>{% endif %}
+{% endblock %}

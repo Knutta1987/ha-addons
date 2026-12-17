@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ny reservasjon</h1>
+<form method="post" action="{{ base }}/reservasjoner/ny" class="stack" id="newres">
+  <fieldset class="card">
+    <legend>Kunde</legend>
+    <input type="hidden" name="customer_id" id="customer_id" value="{{ customer.id if customer else '' }}">
+    <div id="picked" class="picked {% if not customer %}hidden{% endif %}">
+      <div>
+        <strong id="picked_name">{{ customer.name if customer else '' }}</strong>
+        <div class="small" id="picked_info">{% if customer %}{{ customer.phone }} · {{ customer.address }}{% endif %}</div>
+        <div class="alert small {% if not (stats and stats.warn) %}hidden{% endif %}" id="picked_warn">
+          {% if stats %}{{ stats.cancelled }} av {{ stats.total }} tidligere bestillinger avbestilt{% endif %}
+        </div>
+      </div>
+      <button type="button" class="btn ghost tiny" id="unpick">Bytt</button>
+    </div>
+    <div id="search_block" class="{% if customer %}hidden{% endif %}">
+      <input type="search" id="customer_search" placeholder="Søk telefon eller navn" autocomplete="off" inputmode="search">
+      <div id="results" class="results"></div>
+      <details class="newcust" id="newcust">
+        <summary>＋ Ny kunde</summary>
+        <input name="new_name" placeholder="Navn">
+        <input name="new_phone" placeholder="Telefon" inputmode="tel">
+        <input name="new_email" placeholder="E-post (valgfritt)" inputmode="email">
+        <input name="new_address" placeholder="Adresse (valgfritt)">
+      </details>
+    </div>
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Produkter</legend>
+    {% for p in products %}
+    <div class="prod">
+      <div class="prod-name">
+        <strong>{{ p.name }}</strong>
+        <div class="small">{% set st = stock.get(p.id) %}{% if st %}Ledig: <span class="{% if st.free <= 0 %}neg{% endif %}">{{ st.free }}</span>{% endif %}</div>
+      </div>
+      <div class="stepper" data-stepper>
+        <button type="button" data-d="-1">−</button>
+        <input name="qty_{{ p.id }}" type="number" inputmode="numeric" min="0" value="0">
+        <button type="button" data-d="1">＋</button>
+      </div>
+      <label class="price small">kr/stk <input name="price_{{ p.id }}" type="number" inputmode="numeric" value="{{ p.price }}"></label>
+    </div>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset class="card">
+    <legend>Levering</legend>
+    <div class="seg">
+      <label><input type="radio" name="delivery_type" value="henting" checked><span>Henting</span></label>
+      <label><input type="radio" name="delivery_type" value="levering"><span>Levering</span></label>
+    </div>
+    <label>Leveringspris (kr)<input name="delivery_price" type="number" inputmode="numeric" value="0"></label>
+    <label>Sesong
+      <select name="season_id">{% for s in seasons %}<option value="{{ s.id }}" {% if s.id == season.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Notat<textarea name="notes" rows="2" placeholder="F.eks. avtalt levering i juni"></textarea></label>
+  </fieldset>
+
+  <div class="total-bar"><span>Totalt</span><strong id="sum">0 kr</strong></div>
+  <button class="btn primary full big">Lagre reservasjon</button>
+</form>
+{% endblock %}

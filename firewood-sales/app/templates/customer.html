@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, pay_badge %}
+{% block content %}
+<div class="head-row">
+  <div>
+    <h1>{{ c.name }}</h1>
+    <div class="small">{{ c.phone }}{% if c.email %} · {{ c.email }}{% endif %}</div>
+    {% if c.address %}<div class="small">{{ c.address }}</div>{% endif %}
+  </div>
+  {% if not c.anonymized %}<a class="btn tiny ghost" href="{{ base }}/kunder/{{ c.id }}/endre">Endre</a>{% endif %}
+</div>
+
+{% if c.phone and not c.anonymized %}
+<section class="grid2">
+  <a class="btn" href="tel:{{ tel }}" data-ext>✆ Ring</a>
+  <a class="btn" href="sms:{{ tel }}" data-ext>✉︎ SMS</a>
+</section>
+{% endif %}
+
+<section class="tiles">
+  <div class="tile"><div class="label">Bestillinger</div><div class="big">{{ stats.total }}</div><div class="small">{{ stats.delivered }} levert · {{ stats.cancelled }} avbestilt</div></div>
+  <div class="tile {% if stats.balance > 0 %}warn{% endif %}"><div class="label">Saldo</div><div class="big">{{ stats.balance | kr }} kr</div><div class="small">{% if stats.overdue_history %}{{ stats.overdue_history }} forfallsvarsler før{% else %}Ingen forfall før{% endif %}</div></div>
+</section>
+{% if stats.warn %}<div class="alert">Denne kunden har avbestilt {{ stats.cancelled }} av {{ stats.total }} bestillinger. Vurder forskudd.</div>{% endif %}
+{% if c.notes %}<p class="note">{{ c.notes }}</p>{% endif %}
+{% if c.no_messages %}<p class="badge">Ønsker ikke meldinger</p>{% endif %}
+
+{% if not c.anonymized %}<a class="btn primary full" href="{{ base }}/reservasjoner/ny?kunde={{ c.id }}">＋ Ny reservasjon for {{ c.name.split()[0] }}</a>{% endif %}
+
+<h2>Historikk</h2>
+{% for r in res %}
+<a class="card res {% if r.status == 'avbestilt' %}muted{% endif %}" href="{{ base }}/reservasjoner/{{ r.id }}">
+  <div class="row"><strong>{{ r.season_name }}</strong><span>{{ r.money.total | kr }} kr</span></div>
+  <div class="small">{{ r.lines }}</div>
+  <div>{{ status_badge(r.status) }} {% if r.status != 'avbestilt' %}{{ pay_badge(r.money) }}{% endif %}
+    {% if r.due and r.due.overdue %}<span class="badge pay-ubetalt">Forfalt {{ r.due.overdue | kr }} kr</span>{% endif %}</div>
+  {% if r.status == 'avbestilt' and r.cancel_reason %}<div class="small">Årsak: {{ r.cancel_reason }}</div>{% endif %}
+</a>
+{% else %}<p class="empty">Ingen bestillinger ennå.</p>{% endfor %}
+
+{% if sms_open %}
+<div class="copy-row"><a class="btn ghost" href="{{ sms_open.link }}" data-ext>✉︎ Send «reservasjon åpen»</a><button type="button" class="btn ghost tiny" data-copy="{{ sms_open.text }}">Kopier</button></div>
+{% endif %}
+
+<h2>Personvern</h2>
+<section class="card stack">
+  <a class="btn" href="{{ base }}/kunder/{{ c.id }}/innsyn">Innsyn – alt som er lagret om kunden</a>
+  <p class="small">Lesbar oversikt du kan skrive ut, lagre som PDF eller kopiere inn i en e-post til kunden.</p>
+  {% if not c.anonymized %}
+  <details>
+    <summary class="danger-text">Slett / anonymiser kunden</summary>
+    <form method="post" action="{{ base }}/kunder/{{ c.id }}/anonymiser" class="stack">
+      <p class="small">Navn, telefon, e-post, adresse og notater slettes. Beløp og datoer beholdes uten navn for regnskapet. Kan ikke angres.</p>
+      <input name="bekreft" placeholder="Skriv SLETT for å bekrefte" autocomplete="off">
+      <button class="btn danger">Anonymiser kunden</button>
+    </form>
+  </details>
+  {% endif %}
+  <details>
+    <summary class="danger-text">Slett kunden helt</summary>
+    <form method="post" action="{{ base }}/kunder/{{ c.id }}/slett" class="stack">
+      <p class="small">Fjerner kunden og absolutt alt om kunden: reservasjoner, innbetalinger, avtaler og logg. Sekkene frigjøres på lager. Forskjellen fra anonymisering: her forsvinner også beløpene, så de telles ikke lenger med i sesongens innbetalinger. Kan ikke angres.</p>
+      <input name="bekreft" placeholder="Skriv SLETT for å bekrefte" autocomplete="off">
+      <button class="btn danger">Slett kunden og alt om kunden</button>
+    </form>
+  </details>
+</section>
+
+{% if logrows %}
+<h2>Logg</h2>
+<section class="card log">{% for l in logrows %}<div><span class="small">{{ l.ts }}</span> {{ l.text }}</div>{% endfor %}</section>
+{% endif %}
+{% endblock %}

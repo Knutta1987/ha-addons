@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="noprint">
+  <h1>Innsyn</h1>
+  <p class="small">Dette er alt som er lagret om kunden. Skriv ut, lagre som PDF, eller kopier teksten inn i en e-post eller melding til kunden.</p>
+  <div class="grid2">
+    <button type="button" class="btn primary" onclick="window.print()">Skriv ut / PDF</button>
+    <button type="button" class="btn" data-copy-from="#innsyn">Kopier tekst</button>
+  </div>
+  <a class="small" href="{{ base }}/kunder/{{ c.id }}/eksport">Teknisk eksport (JSON)</a>
+</div>
+
+<article id="innsyn" class="card printable">
+  <h2>Opplysninger vi har lagret om deg</h2>
+  <p>Utskrift datert {{ today }}{% if avsender %} · {{ avsender }}{% endif %}</p>
+
+  <h3>Kontaktopplysninger</h3>
+  <p>Navn: {{ c.name }}<br>
+  Telefon: {{ c.phone or '–' }}<br>
+  E-post: {{ c.email or '–' }}<br>
+  Adresse: {{ c.address or '–' }}<br>
+  Ønsker ikke meldinger: {{ 'Ja' if c.no_messages else 'Nei' }}<br>
+  Registrert: {{ c.created | dato }}</p>
+  {% if c.notes %}<p>Notat: {{ c.notes }}</p>{% endif %}
+
+  <h3>Bestillinger</h3>
+  {% for r in d.reservasjoner %}
+  <div class="access-res">
+    <p><strong>Sesong {{ r.season_name }}</strong> – registrert {{ r.created | dato }} –
+      {{ {'reservert':'Reservert','levert':'Levert','avbestilt':'Avbestilt'}[r.status] }}{% if r.delivered_date %} {{ r.delivered_date | dato }}{% endif %}{% if r.cancelled_date %} {{ r.cancelled_date | dato }}{% endif %}<br>
+      {% for l in r.linjer %}{{ l.antall }} × {{ l.produkt }} à {{ l.pris | kr }} kr<br>{% endfor %}
+      {% if r.delivery_price %}Levering: {{ r.delivery_price | kr }} kr<br>{% endif %}
+      Totalt: {{ r.money.total | kr }} kr · Innbetalt: {{ r.money.paid | kr }} kr
+      {% if r.status != 'avbestilt' %} · Gjenstår: {{ r.money.remaining | kr }} kr{% endif %}
+      {% if r.cancel_reason %}<br>Årsak til avbestilling: {{ r.cancel_reason }}{% endif %}
+      {% if r.notes %}<br>Notat: {{ r.notes }}{% endif %}
+    </p>
+    {% if r.innbetalinger %}<p>Innbetalinger:<br>{% for p in r.innbetalinger %}{{ p.paid_date | dato }}: {{ p.amount | kr }} kr ({{ METHOD_NAMES.get(p.method, p.method) }})<br>{% endfor %}</p>{% endif %}
+    {% if r.avdrag %}<p>Betalingsavtale:<br>{% for a in r.avdrag %}Frist {{ a.due_date | dato }}: {{ a.amount | kr }} kr<br>{% endfor %}</p>{% endif %}
+  </div>
+  {% else %}<p>Ingen bestillinger.</p>{% endfor %}
+
+  <h3>Hvorfor og hvor lenge</h3>
+  <p>Opplysningene brukes til å håndtere bestilling, levering og betaling{% if not c.no_messages %}, og til å gi beskjed når en ny sesong åpner for reservasjon{% endif %}. De lagres lokalt og deles ikke med andre. Du kan be om retting eller sletting når som helst.</p>
+</article>
+{% endblock %}
