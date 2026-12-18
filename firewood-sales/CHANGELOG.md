@@ -1,5 +1,12 @@
 # Endringer
 
+## 0.7.0
+- Oversikt: «Utestående» viser bare det som er levert og ikke betalt. «Ikke levert» viser beløp og antall bestillinger (forhåndsbetalt er trukket fra). Ny sensor `sensor.vedsalg_ikke_levert`, og nytt filter «Levert, ikke betalt» i reservasjonslisten.
+- Tilbakeknappen ‹ går til siden over (f.eks. endre kunde → kundekort → Kunder), ikke tilbake til skjemaet du nettopp lagret.
+- Ryddigere meldingsknapper: meldingens navn står over, med korte, like knapper under (SMS, E-post, Kopier). Samme mønster for telefon og e-post på kundekortet.
+- Linjeskift i malene beholdes i SMS, e-post og «Kopier». Avsender/signatur kan ha flere linjer.
+- Stor forbokstav i «Hvordan» (Muntlig, SMS, E-post, Messenger, Finn, Annet).
+
 ## 0.6.0
 - Ja til beskjed om ny sesong: avkryssing på kunden med dato og måte (muntlig, SMS, e-post, Messenger, Finn, annet). Vises på kundekortet, i innsyn og i send-runden, som kan vise bare kunder som har sagt ja. Endringer logges. «Ønsker ikke meldinger» og anonymisering fjerner ja-et.
 - Varslene inneholder ikke lenger navn, beløp, telefonnummer eller meldingstekst, og har ingen knapper. Flere forfall samles i ett varsel, og et trykk på varselet åpner Vedsalg. Valget `neutral_notifications` er fjernet, fordi alle varsler nå er nøytrale.

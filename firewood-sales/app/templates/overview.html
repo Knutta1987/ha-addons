@@ -10,9 +10,9 @@
 </section>
 
 <section class="tiles">
-  <a class="tile" href="{{ base }}/reservasjoner?status=ubetalt&sesong=alle"><div class="label">Utestående</div><div class="big">{{ t.outstanding | kr }} kr</div></a>
-  <a class="tile {% if t.overdue %}warn{% endif %}" href="#forfalt"><div class="label">Forfalt</div><div class="big">{{ t.overdue | kr }} kr</div><div class="small">{{ t.overdue_count }} reservasjoner</div></a>
-  <a class="tile" href="{{ base }}/reservasjoner?status=reservert"><div class="label">Ikke levert</div><div class="big">{{ t.to_deliver }}</div></a>
+  <a class="tile" href="{{ base }}/reservasjoner?status=utestaende&sesong=alle"><div class="label">Utestående</div><div class="big">{{ t.outstanding | kr }} kr</div></a>
+  <a class="tile {% if t.overdue %}warn{% endif %}" href="#forfalt"><div class="label">Forfalt</div><div class="big">{{ t.overdue | kr }} kr</div><div class="small">{{ t.overdue_count }} reservasjon{{ 'er' if t.overdue_count != 1 else '' }}</div></a>
+  <a class="tile" href="{{ base }}/reservasjoner?status=reservert"><div class="label">Ikke levert</div><div class="big">{{ t.undelivered_kr | kr }} kr</div><div class="small">{{ t.to_deliver }} bestilling{{ 'er' if t.to_deliver != 1 else '' }}</div></a>
   <div class="tile"><div class="label">Innbetalt i sesongen</div><div class="small">Vipps <strong>{{ t.vipps | kr }}</strong> kr<br>Kontant <strong>{{ t.kontant | kr }}</strong> kr</div></div>
   {% if t.ext_qty or t.ext_vipps or t.ext_kontant %}
   <div class="tile ext"><div class="label">{{ t.external_name }}</div><div class="small">{{ t.ext_qty }} sekker · {{ t.ext_kr | kr }} kr<br>Vipps <strong>{{ t.ext_vipps | kr }}</strong> kr<br>Kontant <strong>{{ t.ext_kontant | kr }}</strong> kr{% if t.ext_refund %}<br>Tilbakebetalt <strong>{{ t.ext_refund | abs | kr }}</strong> kr{% endif %}</div></div>

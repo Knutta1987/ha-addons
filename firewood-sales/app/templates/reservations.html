@@ -12,6 +12,7 @@
     <option value="reservert" {% if status == 'reservert' %}selected{% endif %}>Ikke levert</option>
     <option value="levert" {% if status == 'levert' %}selected{% endif %}>Levert</option>
     <option value="ubetalt" {% if status == 'ubetalt' %}selected{% endif %}>Ikke ferdig betalt</option>
+    <option value="utestaende" {% if status == 'utestaende' %}selected{% endif %}>Levert, ikke betalt</option>
     <option value="avbestilt" {% if status == 'avbestilt' %}selected{% endif %}>Avbestilt</option>
   </select>
   <input type="search" name="q" value="{{ q }}" placeholder="Søk navn">

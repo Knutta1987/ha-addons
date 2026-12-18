@@ -12,9 +12,9 @@
 <div class="card sendrow {% if it.sent %}sent{% endif %}">
   <div class="row"><a href="{{ base }}/kunder/{{ it.c.id }}"><strong>{{ it.c.name }}</strong></a><span>{% if it.c.season_consent %}<span class="badge pay-betalt" title="{{ consent_text(it.c) }}">Ja</span> {% endif %}{{ channel_badges(it.c) }}</span></div>
   {% if it.c.phone %}
-  <div class="row"><span class="phone-num">{{ it.c.phone }}</span><button type="button" class="btn ghost tiny" data-copy="{{ it.c.phone }}">Kopier nummer</button></div>
+  <div class="row"><span class="phone-num">{{ it.c.phone }}</span><button type="button" class="linkbtn" data-copy="{{ it.c.phone }}">Kopier nummer</button></div>
   {% endif %}
-  {{ message("Send SMS", it.link, it.text, "sms_aapen", it.c.id, "/utsending", season_id=season.id, sent=it.sent, mail=it.mail) }}
+  {{ message("Reservasjon åpen " ~ season.name, it.link, it.text, "sms_aapen", it.c.id, "/utsending", season_id=season.id, sent=it.sent, mail=it.mail) }}
 </div>
 {% else %}<p class="empty">Ingen å sende til – alle har reservert eller reservert seg mot meldinger.</p>{% endfor %}
 {% endblock %}

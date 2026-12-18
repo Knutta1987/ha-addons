@@ -18,7 +18,7 @@
 
 <h2>Meldingsmaler (SMS og e-post)</h2>
 <form method="post" action="{{ base }}/innstillinger/maler" class="card stack">
-  <label>Avsender / signatur ({avsender})<input name="avsender" value="{{ avsender }}" placeholder="F.eks. «Mvh Navn, Gårdsnavn»"></label>
+  <label>Avsender / signatur ({avsender})<textarea name="avsender" rows="2" placeholder="F.eks. «Mvh Navn, Gårdsnavn»">{{ avsender }}</textarea></label>
   <label>Navn på eksternt lager<input name="external_name" value="{{ ext_name }}" placeholder="Eksternt lager"></label>
   <p class="small">Vises bare i appen, aldri i meldinger til kunden. Brukes når du selger sekker fra et lager som ikke er ditt.</p>
   <p class="small">Felter som fylles inn: {fornavn} {navn} {produkter} {total} {gjenstar} {forfalt} {frist} {sesong} {siste_utlevering} {levering} {avsender} {leveringsinfo}. {leveringsinfo} er teksten fra «Info om henting» eller «Info om levering», avhengig av bestillingen.</p>
@@ -50,5 +50,5 @@
   <button class="btn danger">Slett testdata</button>
 </form>
 {% endif %}
-<p class="small center">Vedsalg v0.6.0</p>
+<p class="small center">Vedsalg v0.7.0</p>
 {% endblock %}

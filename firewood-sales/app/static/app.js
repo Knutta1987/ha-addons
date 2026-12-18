@@ -137,13 +137,7 @@
       .catch(function () {});
   }, true);
 
-  // Tilbakeknapp
-  var back = document.getElementById("backbtn");
-  if (back) {
-    back.addEventListener("click", function () {
-      if (history.length > 1) { history.back(); } else { location.href = BASE + "/"; }
-    });
-  }
+  // Tilbakeknapp ‹ er en vanlig lenke til foreldresiden (settes på serveren).
 
   // sms:/tel:-lenker har target="_blank". Appen vises i en ramme i Home Assistant, og HA-appen på iPhone
   // sender lenker som åpnes i nytt vindu videre til telefonen (Meldinger / Telefon). Derfor lar vi

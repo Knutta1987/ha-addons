@@ -160,22 +160,22 @@
 {% endif %}
 
 {% if sms %}
-<h2>{{ 'Send SMS' if r.phone and not r.email else 'Meldinger' }}</h2>
+<h2>Meldinger</h2>
 <section class="stack">
   {% if r.phone %}
   <div class="card contact">
-    <div class="row"><span class="phone-num">{{ r.phone }}</span><button type="button" class="btn ghost tiny" data-copy="{{ r.phone }}">Kopier nummer</button></div>
-    <a class="btn ghost full" href="tel:{{ r.phone }}" target="_blank" rel="noopener" data-ext>{{ icon("ring") }} Ring</a>
+    <div class="msg-title phone-num">{{ r.phone }}</div>
+    <div class="btnrow">
+      <a class="btn ghost" href="tel:{{ r.phone }}" target="_blank" rel="noopener" data-ext>{{ icon("ring") }} Ring</a>
+      <button type="button" class="btn ghost" data-copy="{{ r.phone }}">Kopier nummer</button>
+    </div>
   </div>
   {% endif %}
   {% for label, item in sms.items() %}
   {{ message(label, item.link, item.text, item.kind, r.customer_id, "/reservasjoner/" ~ r.id, reservation_id=r.id, sent=item.sent, mail=item.mail) }}
   {% endfor %}
   {% if r.phone %}
-  <p class="small">Åpner ikke SMS-appen seg? Trykk «Kopier nummer», så «Kopier» ved meldingen, og lim inn begge i Meldinger.</p>
-  {% elif r.email %}
-  <p class="small">E-post åpner e-postprogrammet med emne og ferdig tekst.</p>
-  {% else %}
+  {% elif not r.email %}
   <p class="small">Kunden har ikke telefonnummer eller e-post. Kopier teksten og lim den inn i {{ social_channels(r)|join(" eller ") or "meldingen" }}.</p>
   {% endif %}
 </section>

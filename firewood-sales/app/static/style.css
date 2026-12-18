@@ -262,3 +262,15 @@ details[open] > summary { margin-bottom: 8px; }
 .badge.via-sms { border: 1px solid #5fb26f; color: #a6e3b0; }
 .badge.via-telefon { border: 1px solid #c9a03f; color: #f0d08f; }
 .badge.via-epost { border: 1px solid #b07fd6; color: #dcc0f2; }
+
+/* 0.7.0 */
+.msg-title { font-weight: 600; margin: 2px 0 6px; overflow-wrap: anywhere; }
+.msg-title.email-addr { font-weight: 500; font-size: .95rem; margin-top: 12px; }
+.btnrow { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.btnrow .btn { padding-left: 6px; padding-right: 6px; white-space: nowrap; min-width: 0; }
+.msg { padding: 12px 0; border-top: 1px solid var(--line); }
+.msg:first-of-type { border-top: 0; }
+.msg + .msg { margin-top: 0; }
+[data-copy].linkbtn { font-size: .85rem; }
+.pre { white-space: pre-line; }
+.back { text-decoration: none; display: inline-block; }

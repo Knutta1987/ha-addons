@@ -12,7 +12,7 @@
 <div class="consent">
   <label class="check"><input type="checkbox" name="{{ prefix }}consent" value="1" {% if c and c.season_consent %}checked{% endif %}> Ja til beskjed når ny sesong åpner</label>
   <div class="postrow">
-    <label>Hvordan<select name="{{ prefix }}consent_how">{% for h in CONSENT_HOW %}<option value="{{ h }}" {% if c and c.season_consent_how == h %}selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
+    <label>Hvordan<select name="{{ prefix }}consent_how">{% for h in CONSENT_HOW %}<option value="{{ h }}" {% if c and c.season_consent_how == h %}selected{% endif %}>{{ cap_first(h) }}</option>{% endfor %}</select></label>
     <label>Dato<input type="date" name="{{ prefix }}consent_date" value="{{ c.season_consent_date if c and c.season_consent else '' }}"></label>
   </div>
   <p class="small">Kryss av når kunden har sagt ja. Tom dato blir dagens dato. Gjelder ikke kunder som ønsker ikke meldinger.</p>

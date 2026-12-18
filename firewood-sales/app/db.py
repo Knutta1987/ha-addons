@@ -483,11 +483,16 @@ def clean_consent(consent, how="", when="", no_messages=False):
     return 1, (d or today()).isoformat(), how
 
 
+def cap_first(text: str) -> str:
+    """«muntlig» → «Muntlig», «e-post» → «E-post». SMS beholdes som det er."""
+    return (text[:1].upper() + text[1:]) if text else ""
+
+
 def consent_text(c) -> str:
     """F.eks. «muntlig 18.12.2026». Tom tekst når kunden ikke har sagt ja."""
     if not c["season_consent"]:
         return ""
-    return " ".join(x for x in (c["season_consent_how"], fmt_date(c["season_consent_date"])) if x)
+    return " ".join(x for x in (cap_first(c["season_consent_how"] or ""), fmt_date(c["season_consent_date"])) if x)
 
 
 def add_customer(conn, name, phone="", email="", address="", notes="", demo=False, no_messages=False,
@@ -524,7 +529,7 @@ def update_customer(conn, cid, name, phone="", email="", address="", postcode=""
     )
     if old is not None:
         if sc and (not old["season_consent"] or old["season_consent_date"] != sc_date or old["season_consent_how"] != sc_how):
-            add_log(conn, f"Ja til beskjed om ny sesong ({sc_how}, {fmt_date(sc_date)})", customer_id=cid)
+            add_log(conn, f"Ja til beskjed om ny sesong ({cap_first(sc_how)}, {fmt_date(sc_date)})", customer_id=cid)
         elif not sc and old["season_consent"]:
             add_log(conn, "Ja til beskjed om ny sesong fjernet", customer_id=cid)
 
@@ -918,6 +923,8 @@ def active_reservations(conn, season_id=None, status=None, q=None):
         args.append(season_id)
     if status == "ubetalt":
         sql += " AND r.status != 'avbestilt'"
+    elif status == "utestaende":
+        sql += " AND r.status = 'levert'"
     elif status:
         sql += " AND r.status=?"
         args.append(status)
@@ -933,7 +940,7 @@ def active_reservations(conn, season_id=None, status=None, q=None):
         d["money"] = reservation_money(conn, r["id"])
         d["lines"] = lines_text(conn, r["id"])
         d["due"] = due_summary(conn, r["id"], opts) if r["status"] != "avbestilt" else None
-        if status == "ubetalt" and d["money"]["remaining"] <= 0:
+        if status in ("ubetalt", "utestaende") and d["money"]["remaining"] <= 0:
             continue
         out.append(d)
     return out
@@ -944,10 +951,14 @@ def totals(conn, opts=None):
     opts = opts or load_options()
     season = current_season(conn)
     outstanding = overdue = overdue_count = 0
-    for r in conn.execute("SELECT id FROM reservations WHERE status != 'avbestilt'"):
+    undelivered_kr = 0
+    for r in conn.execute("SELECT id, status, season_id FROM reservations WHERE status != 'avbestilt'"):
         m = reservation_money(conn, r["id"])
+        if r["status"] == "reservert" and r["season_id"] == season["id"]:
+            undelivered_kr += max(m["remaining"], 0)
         if m["remaining"] > 0:
-            outstanding += m["remaining"]
+            if r["status"] == "levert":
+                outstanding += m["remaining"]
             ds = due_summary(conn, r["id"], opts)
             if ds["overdue"] > 0:
                 overdue += ds["overdue"]
@@ -974,6 +985,7 @@ def totals(conn, opts=None):
         "overdue": overdue,
         "overdue_count": overdue_count,
         "to_deliver": to_deliver,
+        "undelivered_kr": undelivered_kr,
         "vipps": by_method.get("vipps", 0),
         "kontant": by_method.get("kontant", 0),
         "ext_vipps": ext_by_method.get("vipps", 0),
@@ -1037,7 +1049,7 @@ def fill_template(conn, key, rid, opts=None):
     text = get_template(conn, key)
     for k, v in values.items():
         text = text.replace("{" + k + "}", str(v))
-    return " ".join(text.split())
+    return tidy_text(text)
 
 
 # ---------------------------------------------------------------- sendte meldinger
@@ -1109,11 +1121,23 @@ def last_sent(conn, customer_id, kind, reservation_id=None, season_id=None):
     return dict(row) if row else None
 
 
+def tidy_text(text: str) -> str:
+    """Rydder en maltekst uten å fjerne linjeskift: doble mellomrom fjernes, maks én tom linje på rad."""
+    text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    lines = [" ".join(line.split()) for line in text.split("\n")]
+    out = []
+    for line in lines:
+        if line == "" and (not out or out[-1] == ""):
+            continue
+        out.append(line)
+    return "\n".join(out).strip()
+
+
 def open_message(conn, name, season_name):
     text = get_template(conn, "sms_aapen")
     text = text.replace("{fornavn}", (name or "").split()[0] if name else "").replace("{sesong}", season_name)
     text = text.replace("{avsender}", get_setting(conn, "avsender", "") or "")
-    return " ".join(text.split())
+    return tidy_text(text)
 
 
 def sms_link(phone: str, body: str) -> str:
@@ -1129,6 +1153,7 @@ def mail_link(email: str, kind: str, body: str, season_name: str = "") -> str:
     if not email or "@" not in email:
         return ""
     subject = MAIL_SUBJECTS.get(kind, "Ved").replace("{sesong}", season_name or "")
+    body = (body or "").replace("\r\n", "\n").replace("\n", "\r\n")
     return f"mailto:{quote(email, safe='@.+-_')}?subject={quote(subject)}&body={quote(body)}"
 
 

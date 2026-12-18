@@ -10,16 +10,14 @@ data-log-kind="{{ kind }}" data-log-customer="{{ customer_id }}" data-log-reserv
 {%- endmacro %}
 
 {% macro message(label, link, text, kind, customer_id, back, reservation_id=None, season_id=None, sent=None, nophone_text="", mail="") -%}
+{# Navnet på meldingen står over knappene. Under: korte, like knapper (bare de som passer kunden). #}
 <div class="msg {% if sent %}is-sent{% endif %}" data-msg>
-  {% if link or mail %}
-  <div class="copy-row">
-    {% if link %}<a class="btn {% if sent %}ghost{% endif %}" href="{{ link }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "sms") }}>{{ icon("melding") }} {{ label }}</a>{% endif %}
-    {% if mail %}<a class="btn {% if sent or link %}ghost{% endif %} {% if link %}tiny{% endif %}" href="{{ mail }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "epost") }}>{{ icon("epost") }} {% if link %}E-post{% else %}{{ label }} (e-post){% endif %}</a>{% endif %}
-    <button type="button" class="btn ghost tiny" data-copy="{{ text }}" {{ log_attrs(kind, customer_id, reservation_id, season_id, "kopiert") }}>Kopier</button>
+  <div class="msg-title">{{ label }}</div>
+  <div class="btnrow">
+    {% if link %}<a class="btn {% if sent %}ghost{% endif %}" href="{{ link }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "sms") }}>{{ icon("melding") }} SMS</a>{% endif %}
+    {% if mail %}<a class="btn {% if sent or link %}ghost{% endif %}" href="{{ mail }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "epost") }}>{{ icon("epost") }} E-post</a>{% endif %}
+    <button type="button" class="btn ghost" data-copy="{{ text }}" {{ log_attrs(kind, customer_id, reservation_id, season_id, "kopiert") }}>Kopier</button>
   </div>
-  {% else %}
-  <button type="button" class="btn ghost full" data-copy="{{ text }}" {{ log_attrs(kind, customer_id, reservation_id, season_id, "kopiert") }}>Kopier «{{ label }}»</button>
-  {% endif %}
   {{ sent_line(sent, back) }}
 </div>
 {%- endmacro %}

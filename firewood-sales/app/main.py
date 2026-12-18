@@ -47,6 +47,7 @@ templates.env.globals["PHASES"] = db.PHASES
 templates.env.globals["PHASE_NAMES"] = db.PHASE_NAMES
 templates.env.globals["METHOD_NAMES"] = db.METHOD_NAMES
 templates.env.globals["full_address"] = db.full_address
+templates.env.globals["cap_first"] = db.cap_first
 templates.env.globals["contact_channels"] = db.contact_channels
 templates.env.globals["social_channels"] = db.social_channels
 templates.env.globals["channel_class"] = db.channel_class
@@ -62,6 +63,33 @@ async def only_ingress(request: Request, call_next):
         if host not in ALLOWED_IPS:
             return PlainTextResponse("Kun tilgjengelig via Home Assistant", status_code=403)
     return await call_next(request)
+
+
+def parent_path(request: Request) -> str:
+    """Siden ‹-knappen går til: den naturlige «foreldresiden», ikke nettleserhistorikken.
+    Da havner man aldri tilbake i et skjema man nettopp har lagret."""
+    parts = [p for p in request.url.path.split("/") if p]
+    q = request.query_params
+    if not parts:
+        return "/"
+    top = parts[0]
+    if top == "kunder":
+        if len(parts) >= 3:                      # /kunder/{id}/endre, /innsyn
+            return f"/kunder/{parts[1]}"
+        return "/kunder" if len(parts) == 2 else "/"
+    if top == "reservasjoner":
+        if len(parts) == 2 and parts[1] == "ny":
+            kunde = q.get("kunde")
+            return f"/kunder/{kunde}" if kunde and kunde.isdigit() else "/reservasjoner"
+        return "/reservasjoner" if len(parts) >= 2 else "/"
+    if top == "produkter":
+        return "/produkter" if len(parts) >= 2 else "/sesonger"
+    if top == "utsending":
+        return "/innstillinger"
+    return "/"
+
+
+templates.env.globals["parent_path"] = parent_path
 
 
 def customer_fields(form, prefix: str = "") -> dict:

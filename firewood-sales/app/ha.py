@@ -44,7 +44,8 @@ async def push_sensors(session):
         season = t["season"]
         stock = db.stock_overview(conn, season["id"])
     sensors = {
-        "sensor.vedsalg_utestaende": (t["outstanding"], {"unit_of_measurement": "kr", "friendly_name": "Vedsalg utestående", "icon": "mdi:cash-clock", "state_class": "measurement"}),
+        "sensor.vedsalg_utestaende": (t["outstanding"], {"unit_of_measurement": "kr", "friendly_name": "Vedsalg utestående (levert, ikke betalt)", "icon": "mdi:cash-clock", "state_class": "measurement"}),
+        "sensor.vedsalg_ikke_levert": (t["undelivered_kr"], {"unit_of_measurement": "kr", "friendly_name": "Vedsalg ikke levert", "icon": "mdi:package-variant", "state_class": "measurement", "antall": t["to_deliver"]}),
         "sensor.vedsalg_forfalt": (t["overdue"], {"unit_of_measurement": "kr", "friendly_name": "Vedsalg forfalt", "icon": "mdi:cash-remove", "state_class": "measurement"}),
         "sensor.vedsalg_forfalt_antall": (t["overdue_count"], {"friendly_name": "Vedsalg forfalte reservasjoner", "icon": "mdi:alert-circle-outline"}),
         "sensor.vedsalg_leveranser_igjen": (t["to_deliver"], {"friendly_name": "Vedsalg leveranser igjen", "icon": "mdi:truck-delivery", "season": season["name"]}),
