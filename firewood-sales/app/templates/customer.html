@@ -2,6 +2,7 @@
 {% from "_macros.html" import status_badge, pay_badge %}
 {% from "_customer_fields.html" import channel_badges %}
 {% from "_icons.html" import icon %}
+{% from "_messages.html" import message, sent_list with context %}
 {% block content %}
 <div class="head-row">
   <div>
@@ -56,12 +57,8 @@
 
 {% if sms_open %}
 <h2>Melding</h2>
-{% if sms_open.link %}
-<div class="copy-row"><a class="btn ghost" href="{{ sms_open.link }}" target="_blank" rel="noopener" data-ext>{{ icon("melding") }} Send «reservasjon åpen»</a><button type="button" class="btn ghost tiny" data-copy="{{ sms_open.text }}">Kopier</button></div>
-{% else %}
-<button type="button" class="btn ghost full" data-copy="{{ sms_open.text }}">Kopier «reservasjon åpen»</button>
-<p class="small">Kunden har ikke telefonnummer. Lim inn teksten i {{ contact_channels(c)|join(" eller ") }}.</p>
-{% endif %}
+{{ message("Send «reservasjon åpen» " ~ sms_open.season.name if sms_open.link else "reservasjon åpen " ~ sms_open.season.name, sms_open.link, sms_open.text, "sms_aapen", c.id, "/kunder/" ~ c.id, season_id=sms_open.season.id, sent=sms_open.sent) }}
+{% if not sms_open.link %}<p class="small">Kunden har ikke telefonnummer. Lim inn teksten i {{ contact_channels(c)|join(" eller ") }}.</p>{% endif %}
 {% endif %}
 
 <h2>Personvern</h2>
@@ -89,6 +86,8 @@
 </section>
 
 {% if logrows %}
+{{ sent_list(sent_msgs, "/kunder/" ~ c.id, show_res=True) }}
+
 <h2>Logg</h2>
 <section class="card log">{% for l in logrows %}<div><span class="small">{{ l.ts }}</span> {{ l.text }}</div>{% endfor %}</section>
 {% endif %}

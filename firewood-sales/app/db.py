@@ -152,6 +152,16 @@ CREATE TABLE IF NOT EXISTS log (
   text TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS message_log (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  reservation_id INTEGER REFERENCES reservations(id) ON DELETE CASCADE,
+  season_id INTEGER,
+  kind TEXT NOT NULL,
+  via TEXT NOT NULL DEFAULT 'sms',
+  ts TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notification_log (
   id INTEGER PRIMARY KEY,
   reservation_id INTEGER,
@@ -504,11 +514,14 @@ def anonymize_customer(conn, customer_id):
     conn.execute("UPDATE reservations SET notes='' WHERE customer_id=?", (customer_id,))
     conn.execute("UPDATE payments SET note='' WHERE reservation_id IN (SELECT id FROM reservations WHERE customer_id=?)", (customer_id,))
     conn.execute("DELETE FROM log WHERE customer_id=? OR reservation_id IN (SELECT id FROM reservations WHERE customer_id=?)", (customer_id, customer_id))
+    conn.execute("DELETE FROM message_log WHERE customer_id=?", (customer_id,))
     add_log(conn, "Kunden ble anonymisert", customer_id=customer_id)
 
 
 def export_customer(conn, customer_id) -> dict:
     c = dict(conn.execute("SELECT * FROM customers WHERE id=?", (customer_id,)).fetchone())
+    c["sendte_meldinger"] = [{"melding": m["label"], "tidspunkt": m["ts"], "måte": m["via_label"]}
+                             for m in messages_for(conn, customer_id=customer_id)]
     res = []
     for r in conn.execute("SELECT * FROM reservations WHERE customer_id=? ORDER BY created", (customer_id,)):
         rd = dict(r)
@@ -951,6 +964,66 @@ def fill_template(conn, key, rid, opts=None):
     for k, v in values.items():
         text = text.replace("{" + k + "}", str(v))
     return " ".join(text.split())
+
+
+# ---------------------------------------------------------------- sendte meldinger
+
+MESSAGE_VIA = {"sms": "SMS", "kopiert": "kopiert"}
+
+
+def log_message(conn, customer_id, kind, via="sms", reservation_id=None, season_id=None):
+    """Merk at en melding er sendt (knappen er trykket). Samme melding samme dag lagres bare én gang."""
+    if kind not in TEMPLATE_LABELS:
+        raise ValueError("ukjent melding")
+    via = via if via in MESSAGE_VIA else "sms"
+    day = today().isoformat()
+    row = conn.execute(
+        """SELECT id FROM message_log WHERE customer_id=? AND kind=? AND reservation_id IS ? AND season_id IS ?
+           AND substr(ts,1,10)=?""", (customer_id, kind, reservation_id, season_id, day)).fetchone()
+    if row:
+        return row["id"]
+    cur = conn.execute(
+        "INSERT INTO message_log(customer_id, reservation_id, season_id, kind, via, ts) VALUES (?,?,?,?,?,?)",
+        (customer_id, reservation_id, season_id, kind, via, now_str()))
+    add_log(conn, f"Melding sendt: «{TEMPLATE_LABELS[kind]}» ({MESSAGE_VIA[via]})", reservation_id, customer_id)
+    return cur.lastrowid
+
+
+def unlog_message(conn, mid):
+    row = conn.execute("SELECT * FROM message_log WHERE id=?", (mid,)).fetchone()
+    if not row:
+        return None
+    conn.execute("DELETE FROM message_log WHERE id=?", (mid,))
+    add_log(conn, f"Merket som ikke sendt: «{TEMPLATE_LABELS.get(row['kind'], row['kind'])}»", row["reservation_id"], row["customer_id"])
+    return row
+
+
+def messages_for(conn, customer_id=None, reservation_id=None):
+    sql = """SELECT m.*, s.name AS season_name FROM message_log m LEFT JOIN seasons s ON s.id = m.season_id WHERE 1=1"""
+    args = []
+    if customer_id is not None:
+        sql += " AND m.customer_id=?"
+        args.append(customer_id)
+    if reservation_id is not None:
+        sql += " AND m.reservation_id=?"
+        args.append(reservation_id)
+    rows = conn.execute(sql + " ORDER BY m.ts DESC", args).fetchall()
+    return [dict(r, label=TEMPLATE_LABELS.get(r["kind"], r["kind"]), via_label=MESSAGE_VIA.get(r["via"], r["via"]))
+            for r in rows]
+
+
+def last_sent(conn, customer_id, kind, reservation_id=None, season_id=None):
+    """Siste gang denne meldingen ble merket som sendt (for reservasjonen, eller for sesongen ved «reservasjon åpen»)."""
+    sql = "SELECT * FROM message_log WHERE customer_id=? AND kind=?"
+    args = [customer_id, kind]
+    if reservation_id is not None:
+        sql += " AND reservation_id=?"
+        args.append(reservation_id)
+    if season_id is not None:
+        sql += " AND season_id=?"
+        args.append(season_id)
+    row = conn.execute(sql + " ORDER BY ts DESC LIMIT 1", args).fetchone()
+    return dict(row) if row else None
 
 
 def open_message(conn, name, season_name):

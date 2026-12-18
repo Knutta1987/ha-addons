@@ -183,7 +183,6 @@ details[open] > summary { margin-bottom: 8px; }
 .pay summary.row { padding: 6px 0; }
 .addpay { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
 .sendrow.sent { opacity: .45; }
-.sendrow.sent .sent-mark::after { content: " ✓"; color: var(--green-hi); }
 .setstock summary { margin: 0; }
 .setstock[open] { grid-column: span 3; }
 
@@ -239,3 +238,17 @@ details[open] > summary { margin-bottom: 8px; }
 .season-tabs a.on { background: var(--orange); border-color: var(--orange); color: #1b1206; }
 .bags .inline { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .warnbox { border-color: var(--orange); }
+
+/* 0.5.0 */
+.btn .sub { display: block; font-size: .78rem; font-weight: 600; opacity: .85; }
+.addpay-wrap > summary { list-style: none; margin-top: 10px; }
+.addpay-wrap > summary::-webkit-details-marker { display: none; }
+.addpay-wrap[open] > summary { display: none; }
+.msg + .msg { margin-top: 10px; }
+.sentinfo { font-size: .82rem; color: var(--green-hi); margin-top: 4px; display: flex; gap: 10px; align-items: center; }
+.sentinfo:empty { display: none; }
+.msg.is-sent .btn:not(.tiny) { opacity: .7; }
+.undo { display: inline; margin: 0; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font: inherit; font-size: .82rem; cursor: pointer; }
+.sentlist .row { align-items: center; gap: 8px; }
+.muted-text { color: var(--muted); }

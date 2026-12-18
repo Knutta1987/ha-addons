@@ -109,17 +109,29 @@
     });
   }
 
-  // Send-runde: husk hvem som er sendt til (lokalt på telefonen)
-  document.querySelectorAll("[data-sent-key]").forEach(function (row) {
-    var key = row.dataset.sentKey;
-    try { if (localStorage.getItem(key)) row.classList.add("sent"); } catch (e) {}
-    row.querySelectorAll("[data-mark-sent]").forEach(function (el) {
-      el.addEventListener("click", function () {
-        try { localStorage.setItem(key, "1"); } catch (e) {}
-        row.classList.add("sent");
-      });
-    });
-  });
+  // Merk meldinger som sendt når man trykker Send eller Kopier (lagres i appen, vises på alle enheter)
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-log-kind]");
+    if (!el) return;
+    var fd = new FormData();
+    fd.append("kind", el.dataset.logKind);
+    fd.append("customer_id", el.dataset.logCustomer);
+    fd.append("reservation_id", el.dataset.logReservation || "");
+    fd.append("season_id", el.dataset.logSeason || "");
+    fd.append("via", el.dataset.logVia || "sms");
+    var box = el.closest("[data-msg]");
+    fetch(BASE + "/meldinger/logg", { method: "POST", body: fd, credentials: "same-origin", keepalive: true })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok || !box) return;
+        box.classList.add("is-sent");
+        var row = box.closest(".sendrow");
+        if (row) row.classList.add("sent");
+        var info = box.querySelector(".sentinfo");
+        if (info && !info.querySelector("form")) info.textContent = "✓ Sendt " + d.date;
+      })
+      .catch(function () {});
+  }, true);
 
   // Tilbakeknapp
   var back = document.getElementById("backbtn");

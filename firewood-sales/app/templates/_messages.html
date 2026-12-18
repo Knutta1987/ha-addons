@@ -1,0 +1,38 @@
+{# Meldingsknapper som merker meldingen som sendt når man trykker Send eller Kopier. #}
+{% from "_icons.html" import icon %}
+{% macro log_attrs(kind, customer_id, reservation_id=None, season_id=None, via="sms") -%}
+data-log-kind="{{ kind }}" data-log-customer="{{ customer_id }}" data-log-reservation="{{ reservation_id or '' }}" data-log-season="{{ season_id or '' }}" data-log-via="{{ via }}"
+{%- endmacro %}
+
+{% macro sent_line(sent, back) -%}
+<div class="sentinfo">{% if sent %}✓ Sendt {{ sent.ts[:10] | dato }}
+  <form method="post" action="{{ base }}/meldinger/{{ sent.id }}/angre" class="undo"><input type="hidden" name="tilbake" value="{{ back }}"><button class="linkbtn">Angre</button></form>{% endif %}</div>
+{%- endmacro %}
+
+{% macro message(label, link, text, kind, customer_id, back, reservation_id=None, season_id=None, sent=None, nophone_text="") -%}
+<div class="msg {% if sent %}is-sent{% endif %}" data-msg>
+  {% if link %}
+  <div class="copy-row">
+    <a class="btn {% if sent %}ghost{% endif %}" href="{{ link }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "sms") }}>{{ icon("melding") }} {{ label }}</a>
+    <button type="button" class="btn ghost tiny" data-copy="{{ text }}" {{ log_attrs(kind, customer_id, reservation_id, season_id, "kopiert") }}>Kopier</button>
+  </div>
+  {% else %}
+  <button type="button" class="btn ghost full" data-copy="{{ text }}" {{ log_attrs(kind, customer_id, reservation_id, season_id, "kopiert") }}>Kopier «{{ label }}»</button>
+  {% endif %}
+  {{ sent_line(sent, back) }}
+</div>
+{%- endmacro %}
+
+{% macro sent_list(msgs, back, show_res=False) -%}
+{% if msgs %}
+<details class="card sentlist">
+  <summary>Sendte meldinger ({{ msgs|length }})</summary>
+  {% for m in msgs %}
+  <div class="row small">
+    <span>{{ m.ts[:10] | dato }} · {{ m.label }}{% if m.season_name and m.kind == 'sms_aapen' %} {{ m.season_name }}{% endif %} <span class="muted-text">({{ m.via_label }})</span>{% if show_res and m.reservation_id %} · <a href="{{ base }}/reservasjoner/{{ m.reservation_id }}">reservasjon</a>{% endif %}</span>
+    <form method="post" action="{{ base }}/meldinger/{{ m.id }}/angre" class="undo"><input type="hidden" name="tilbake" value="{{ back }}"><button class="linkbtn">Angre</button></form>
+  </div>
+  {% endfor %}
+</details>
+{% endif %}
+{%- endmacro %}

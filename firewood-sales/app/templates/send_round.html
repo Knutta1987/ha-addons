@@ -1,18 +1,18 @@
 {% extends "base.html" %}
 {% from "_customer_fields.html" import channel_badges %}
 {% from "_icons.html" import icon %}
+{% from "_messages.html" import message with context %}
 {% block content %}
 <h1>Send-runde · {{ season.name }}</h1>
-<p class="small">Trykk på en kunde: Meldinger åpnes med ferdig tekst til én mottaker. Kunder uten telefon (Messenger eller Finn) får bare «Kopier tekst». Send, gå tilbake hit og ta neste. Avkryssingen huskes bare på denne telefonen.</p>
+<p class="small">Trykk på en kunde: Meldinger åpnes med ferdig tekst til én mottaker. Kunder uten telefon (Messenger eller Finn) får bare «Kopier». Send, gå tilbake hit og ta neste. Sendte havner nederst med «✓ Sendt».</p>
+<p><strong>{{ unsent }}</strong> igjen av {{ items|length }}.</p>
 {% for it in items %}
-<div class="card sendrow" data-sent-key="send-{{ season.id }}-{{ it.c.id }}">
-  <div class="row"><strong>{{ it.c.name }}</strong><span class="sent-mark">{{ channel_badges(it.c) }}</span></div>
+<div class="card sendrow {% if it.sent %}sent{% endif %}">
+  <div class="row"><a href="{{ base }}/kunder/{{ it.c.id }}"><strong>{{ it.c.name }}</strong></a><span>{{ channel_badges(it.c) }}</span></div>
   {% if it.c.phone %}
   <div class="row"><span class="phone-num">{{ it.c.phone }}</span><button type="button" class="btn ghost tiny" data-copy="{{ it.c.phone }}">Kopier nummer</button></div>
-  <div class="copy-row"><a class="btn" href="{{ it.link }}" target="_blank" rel="noopener" data-ext data-mark-sent>{{ icon("melding") }} Send SMS</a><button type="button" class="btn ghost tiny" data-copy="{{ it.text }}" data-mark-sent>Kopier tekst</button></div>
-  {% else %}
-  <button type="button" class="btn ghost full" data-copy="{{ it.text }}" data-mark-sent>Kopier tekst</button>
   {% endif %}
+  {{ message("Send SMS", it.link, it.text, "sms_aapen", it.c.id, "/utsending", season_id=season.id, sent=it.sent) }}
 </div>
 {% else %}<p class="empty">Ingen å sende til – alle har reservert eller reservert seg mot meldinger.</p>{% endfor %}
 {% endblock %}

@@ -24,6 +24,7 @@
   Ønsker ikke meldinger: {{ 'Ja' if c.no_messages else 'Nei' }}<br>
   Registrert: {{ c.created | dato }}</p>
   {% if c.notes %}<p>Notat: {{ c.notes }}</p>{% endif %}
+  {% if c.sendte_meldinger %}<p>Meldinger sendt til deg:<br>{% for m in c.sendte_meldinger %}{{ m.tidspunkt[:10] | dato }} – {{ m.melding }}<br>{% endfor %}</p>{% endif %}
 
   <h3>Bestillinger</h3>
   {% for r in d.reservasjoner %}

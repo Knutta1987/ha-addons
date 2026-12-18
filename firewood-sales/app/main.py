@@ -210,6 +210,7 @@ async def reservation_detail(request: Request, rid: int):
         ext = db.external_money(conn, rid)
         bags = db.bags_out(conn, rid)
         ext_name = db.external_name(conn)
+        sent_msgs = db.messages_for(conn, reservation_id=rid)
         sms = {}
         if (r["phone"] or r["via_messenger"] or r["via_finn"]) and not r["anonymized"]:
             for key, label in db.TEMPLATE_LABELS.items():
@@ -220,11 +221,12 @@ async def reservation_detail(request: Request, rid: int):
                 if key == "info_levering" and r["delivery_type"] != "levering":
                     continue
                 text = db.fill_template(conn, key, rid, opts)
-                sms[label] = {"link": db.sms_link(r["phone"], text) if r["phone"] else "", "text": text}
+                sms[label] = {"link": db.sms_link(r["phone"], text) if r["phone"] else "", "text": text, "kind": key,
+                              "sent": db.last_sent(conn, r["customer_id"], key, reservation_id=rid)}
     return render(request, "reservation.html", r=r, money=money, ds=ds, lines=lines, payments=payments,
                   installments=installments, logrows=logrows, stats=stats, sms=sms, products=products,
                   seasons=seasons, today=db.today().isoformat(), default_due_days=opts["default_due_days"],
-                  line_src=line_src, sources=sources, ext=ext, bags=bags,
+                  line_src=line_src, sources=sources, ext=ext, bags=bags, sent_msgs=sent_msgs,
                   external_name=ext_name)
 
 
@@ -493,10 +495,12 @@ async def customer_detail(request: Request, cid: int):
         if (c["phone"] or c["via_messenger"] or c["via_finn"]) and not c["no_messages"] and not c["anonymized"]:
             season = db.current_season(conn)
             body = db.open_message(conn, c["name"], season["name"])
-            sms_open = {"link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body}
+            sms_open = {"link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body, "season": season,
+                        "sent": db.last_sent(conn, cid, "sms_aapen", season_id=season["id"])}
     with db.connect() as conn:
         bags = db.bags_out_list(conn, customer_id=cid)
-    return render(request, "customer.html", c=c, stats=stats, res=res, logrows=logrows, bags=bags,
+        sent_msgs = db.messages_for(conn, customer_id=cid)
+    return render(request, "customer.html", c=c, stats=stats, res=res, logrows=logrows, bags=bags, sent_msgs=sent_msgs,
                   tel=db.normalize_phone(c["phone"]), sms_open=sms_open)
 
 
@@ -602,14 +606,14 @@ async def product_save(request: Request, pid: str = Form(""), name: str = Form(.
 # ================================================================ sesonger og lager
 
 @app.get("/sesonger", response_class=HTMLResponse)
-async def seasons_page(request: Request, sesong: int | None = None):
+async def seasons_page(request: Request, sesong: int | None = None, rediger: int = 0):
     with db.connect() as conn:
         rows = db.seasons(conn)
         season = db.current_season(conn)
         if sesong:
             season = conn.execute("SELECT * FROM seasons WHERE id=?", (sesong,)).fetchone() or season
         stock = db.stock_overview(conn, season["id"])
-    return render(request, "seasons.html", rows=rows, season=season, stock=stock)
+    return render(request, "seasons.html", rows=rows, season=season, stock=stock, edit=bool(rediger))
 
 
 def stock_season(conn, season_id):
@@ -629,7 +633,7 @@ async def stock_adjust(request: Request, product_id: int = Form(...), delta: int
         db.adjust_produced(conn, season["id"], product_id, delta)
     await after_change()
     back = tilbake if tilbake.startswith("/") else "/sesonger"
-    return go(request, f"{back}?sesong={season['id']}" if back == "/sesonger" else back)
+    return go(request, f"{back}?sesong={season['id']}&rediger=1" if back == "/sesonger" else back)
 
 
 @app.post("/sesonger/lager/sett")
@@ -640,7 +644,7 @@ async def stock_set(request: Request, product_id: int = Form(...), produced: str
         conn.execute("UPDATE stock SET produced=? WHERE season_id=? AND product_id=?",
                      (max(0, to_int(produced)), season["id"], product_id))
     await after_change()
-    return go(request, f"/sesonger?sesong={season['id']}", f"Lager {season['name']} oppdatert")
+    return go(request, f"/sesonger?sesong={season['id']}&rediger=1", f"Lager {season['name']} oppdatert")
 
 
 @app.post("/sesonger/fase")
@@ -751,6 +755,29 @@ async def settings_delete_demo(request: Request, bekreft: str = Form("")):
     return go(request, "/innstillinger", "Testdata slettet – lageret er nullstilt")
 
 
+@app.post("/meldinger/logg")
+async def message_log_add(request: Request):
+    """Kalles av knappene Send/Kopier. Svarer med JSON, så siden ikke lastes på nytt."""
+    form = await request.form()
+    cid = to_int(form.get("customer_id"))
+    kind = form.get("kind") or ""
+    with db.connect() as conn:
+        if not cid or kind not in db.TEMPLATE_LABELS or not conn.execute("SELECT 1 FROM customers WHERE id=?", (cid,)).fetchone():
+            return JSONResponse({"ok": False}, status_code=400)
+        rid = to_int(form.get("reservation_id")) or None
+        sid = to_int(form.get("season_id")) or None
+        mid = db.log_message(conn, cid, kind, form.get("via") or "sms", reservation_id=rid, season_id=sid)
+    return JSONResponse({"ok": True, "id": mid, "date": db.fmt_date(db.today())})
+
+
+@app.post("/meldinger/{mid}/angre")
+async def message_log_undo(request: Request, mid: int, tilbake: str = Form("/")):
+    with db.connect() as conn:
+        db.unlog_message(conn, mid)
+    back = tilbake if tilbake.startswith("/") else "/"
+    return go(request, back, "Merket som ikke sendt")
+
+
 @app.get("/utsending", response_class=HTMLResponse)
 async def send_round(request: Request):
     """Liste over kunder som kan få «reservasjon åpen»-SMS, én og én."""
@@ -764,5 +791,7 @@ async def send_round(request: Request):
         items = []
         for c in rows:
             body = db.open_message(conn, c["name"], season["name"])
-            items.append({"c": c, "link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body})
-    return render(request, "send_round.html", items=items, season=season)
+            items.append({"c": c, "link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body,
+                          "sent": db.last_sent(conn, c["id"], "sms_aapen", season_id=season["id"])})
+    items.sort(key=lambda it: (it["sent"] is not None, it["c"]["name"]))
+    return render(request, "send_round.html", items=items, season=season, unsent=sum(1 for it in items if not it["sent"]))

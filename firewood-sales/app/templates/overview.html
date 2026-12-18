@@ -22,7 +22,7 @@
   {% endif %}
 </section>
 
-<div class="head-row"><h2>Lager</h2><a class="small" href="{{ base }}/sesonger" style="margin-top:28px">Juster →</a></div>
+<div class="head-row"><h2>Lager</h2><a class="small" href="{{ base }}/sesonger?rediger=1" style="margin-top:28px">Juster →</a></div>
 {% if over_reserved %}<div class="alert">Flere reservert enn beholdning: {% for s in over_reserved %}{{ s.name }} ({{ s.free }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
 <div class="card">
   <table class="stock">
@@ -37,7 +37,7 @@
 </div>
 
 {% for lo in leftovers %}
-<div class="head-row"><h2>Restlager {{ lo.season.name }}</h2><a class="small" href="{{ base }}/sesonger?sesong={{ lo.season.id }}" style="margin-top:28px">Juster →</a></div>
+<div class="head-row"><h2>Restlager {{ lo.season.name }}</h2><a class="small" href="{{ base }}/sesonger?sesong={{ lo.season.id }}&rediger=1" style="margin-top:28px">Juster →</a></div>
 <div class="card">
   <table class="stock">
     <tr><th></th><th>Beholdning</th><th>Reservert</th><th>Ledig</th></tr>

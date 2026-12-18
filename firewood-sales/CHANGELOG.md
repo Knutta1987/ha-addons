@@ -1,5 +1,10 @@
 # Endringer
 
+## 0.5.0
+- Sendte meldinger: trykk på «Send» eller «Kopier» merker meldingen som sendt («✓ Sendt dato», med «Angre»). Merket lagres i appen og vises på alle enheter. Kundekort og reservasjon har listen «Sendte meldinger». Send-runden viser hvor mange som er igjen, og legger sendte nederst. Med i innsyn, og slettes ved anonymisering og sletting.
+- Lager-siden viser beholdningen som en oversiktlig tabell. Knappene −1, +1 og Sett ligger bak «Juster beholdning», og siden blir værende i justering til du trykker «Ferdig».
+- Reservasjonen: hurtigknappene står under «Alt ferdig?» og viser beløpet. Skjemaet for innbetaling ligger bak «＋ Delbetaling / annet beløp» med tomt beløpsfelt, men er åpent når veden er levert og ikke betalt.
+
 ## 0.4.0
 - Egen lagerbeholdning per sesong. Lager-siden har faner for hver sesong, og Oversikt viser restlager fra andre sesonger.
 - «Fra lager» på hver produktlinje i ny og endret reservasjon: eget lager for en valgt sesong, eller et eksternt lager. Linjer fra eksternt lager trekkes ikke fra egen beholdning. Eksisterende linjer kobles automatisk til reservasjonens sesong.

@@ -4,10 +4,23 @@
 <h1>Lager · {{ season.name }}</h1>
 {% if rows|length > 1 %}
 <nav class="season-tabs">
-  {% for s in rows %}<a href="{{ base }}/sesonger?sesong={{ s.id }}" class="{% if s.id == season.id %}on{% endif %}">{{ s.name }}{% if s.is_current %} ·&nbsp;aktiv{% endif %}</a>{% endfor %}
+  {% for s in rows %}<a href="{{ base }}/sesonger?sesong={{ s.id }}{% if edit %}&rediger=1{% endif %}" class="{% if s.id == season.id %}on{% endif %}">{{ s.name }}{% if s.is_current %} ·&nbsp;aktiv{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
-<p class="small">Hver sesong har sin egen beholdning. Trykk «+1» hver gang en sekk er pakket. Ledig = beholdning − reservert fra denne sesongen.</p>
+{% if not edit %}
+<div class="card">
+  <table class="stock">
+    <tr><th></th><th>Beholdning</th><th>Reservert</th><th>Levert</th><th>Ledig</th></tr>
+    {% for s in stock %}
+    <tr><td>{{ s.name }}</td><td>{{ s.produced }}</td><td>{{ s.reserved }}</td><td>{{ s.delivered }}</td>
+      <td class="{% if s.free < 0 %}neg{% elif s.free > 0 %}pos{% endif %}"><strong>{{ s.free }}</strong></td></tr>
+    {% else %}<tr><td colspan="5" class="empty">Ingen aktive produkter.</td></tr>{% endfor %}
+  </table>
+</div>
+<a class="btn primary full" href="{{ base }}/sesonger?sesong={{ season.id }}&rediger=1">Juster beholdning</a>
+{% else %}
+<div class="head-row"><p class="small">Trykk «+1» hver gang en sekk er pakket, eller «Sett» for å skrive inn antallet du har talt opp.</p>
+  <a class="btn primary tiny" href="{{ base }}/sesonger?sesong={{ season.id }}">Ferdig</a></div>
 {% for s in stock %}
 <div class="card stockcard">
   <div class="row"><strong>{{ s.name }}</strong><span class="{% if s.free < 0 %}neg{% elif s.free > 0 %}pos{% endif %}">Ledig <strong>{{ s.free }}</strong></span></div>
@@ -21,6 +34,8 @@
   </div>
 </div>
 {% else %}<p class="empty">Ingen aktive produkter.</p>{% endfor %}
+<a class="btn primary full" href="{{ base }}/sesonger?sesong={{ season.id }}">Ferdig</a>
+{% endif %}
 <a class="btn ghost full" href="{{ base }}/produkter">Produkter og priser →</a>
 
 <h2>Fase for {{ season.name }}</h2>

@@ -2,6 +2,7 @@
 {% from "_macros.html" import status_badge, pay_badge %}
 {% from "_customer_fields.html" import channel_badges %}
 {% from "_icons.html" import icon %}
+{% from "_messages.html" import message, sent_list with context %}
 {% block content %}
 <div class="head-row">
   <div>
@@ -61,9 +62,10 @@
 <section class="actions">
   {% if r.status == 'reservert' %}
   {% if money.remaining > 0 %}
+  <h2>Alt ferdig?</h2>
   <form method="post" action="{{ base }}/reservasjoner/{{ r.id }}/hurtig" class="grid2">
-    <button name="handling" value="levert_vipps" class="btn primary">Levert + betalt Vipps</button>
-    <button name="handling" value="levert_kontant" class="btn primary">Levert + betalt kontant</button>
+    <button name="handling" value="levert_vipps" class="btn primary">Levert + betalt {{ money.remaining | kr }} kr<span class="sub">Vipps</span></button>
+    <button name="handling" value="levert_kontant" class="btn primary">Levert + betalt {{ money.remaining | kr }} kr<span class="sub">Kontant</span></button>
     <button name="handling" value="levert" class="btn ghost span2">Levert, ikke betalt</button>
   </form>
   {% else %}
@@ -91,9 +93,12 @@
     </form>
   </details>
   {% else %}<p class="empty">Ingen innbetalinger ennå.</p>{% endfor %}
+  {% set pay_open = r.status == 'levert' and money.remaining > 0 %}
+  <details class="addpay-wrap" {% if pay_open %}open{% endif %}>
+  <summary class="btn ghost full">＋ {{ 'Registrer innbetaling' if pay_open else 'Delbetaling / annet beløp' }}</summary>
   <form method="post" action="{{ base }}/reservasjoner/{{ r.id }}/innbetaling" class="stack addpay">
     <div class="grid2">
-      <input name="amount" type="number" inputmode="numeric" placeholder="Beløp" value="{{ (ds.overdue or (ds.next.outstanding if ds.next else money.remaining)) if ds and money.remaining > 0 else '' }}">
+      <input name="amount" type="number" inputmode="numeric" placeholder="Beløp" value="{{ (ds.overdue or (ds.next.outstanding if ds.next else money.remaining)) if pay_open and ds else '' }}">
       <input name="paid_date" type="date" value="{{ today }}">
     </div>
     <div class="seg">
@@ -107,6 +112,7 @@
     <label class="check small"><input type="checkbox" name="tillat_over" value="1"> Tillat overbetaling</label>
     <button class="btn primary full">＋ Registrer innbetaling</button>
   </form>
+  </details>
 </section>
 
 <h2>Betalingsfrist og avtale</h2>
@@ -162,14 +168,7 @@
   </div>
   {% endif %}
   {% for label, item in sms.items() %}
-  {% if item.link %}
-  <div class="copy-row">
-    <a class="btn" href="{{ item.link }}" target="_blank" rel="noopener" data-ext>{{ icon("melding") }} {{ label }}</a>
-    <button type="button" class="btn ghost tiny" data-copy="{{ item.text }}">Kopier</button>
-  </div>
-  {% else %}
-  <button type="button" class="btn ghost full" data-copy="{{ item.text }}">Kopier «{{ label }}»</button>
-  {% endif %}
+  {{ message(label, item.link, item.text, item.kind, r.customer_id, "/reservasjoner/" ~ r.id, reservation_id=r.id, sent=item.sent) }}
   {% endfor %}
   {% if r.phone %}
   <p class="small">Åpner ikke SMS-appen seg? Trykk «Kopier nummer», så «Kopier» ved meldingen, og lim inn begge i Meldinger.</p>
@@ -238,6 +237,8 @@
     <button class="btn danger">Slett reservasjonen</button>
   </form>
 </details>
+
+{{ sent_list(sent_msgs, "/reservasjoner/" ~ r.id) }}
 
 <h2>Logg</h2>
 <section class="card log">
