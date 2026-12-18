@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121a14">
 <title>{% block title %}Vedsalg{% endblock %}</title>
-<link rel="stylesheet" href="{{ base }}/static/style.css?v=3">
+<link rel="stylesheet" href="{{ base }}/static/style.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -35,6 +35,6 @@
   <a href="{{ base }}/sesonger" class="{% if request.url.path.startswith('/sesonger') or request.url.path.startswith('/produkter') %}on{% endif %}">{{ icon("lager") }}Lager</a>
 </nav>
 <script>window.BASE = "{{ base }}";</script>
-<script src="{{ base }}/static/app.js?v=3"></script>
+<script src="{{ base }}/static/app.js?v=4"></script>
 </body>
 </html>

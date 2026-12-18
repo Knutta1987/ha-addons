@@ -2,20 +2,25 @@
 {% from "_icons.html" import icon %}
 {% block content %}
 <h1>Lager · {{ season.name }}</h1>
-<p class="small">Trykk «+1» hver gang en sekk er pakket. Ledig = beholdning − reservert.</p>
+{% if rows|length > 1 %}
+<nav class="season-tabs">
+  {% for s in rows %}<a href="{{ base }}/sesonger?sesong={{ s.id }}" class="{% if s.id == season.id %}on{% endif %}">{{ s.name }}{% if s.is_current %} ·&nbsp;aktiv{% endif %}</a>{% endfor %}
+</nav>
+{% endif %}
+<p class="small">Hver sesong har sin egen beholdning. Trykk «+1» hver gang en sekk er pakket. Ledig = beholdning − reservert fra denne sesongen.</p>
 {% for s in stock %}
 <div class="card stockcard">
   <div class="row"><strong>{{ s.name }}</strong><span class="{% if s.free < 0 %}neg{% elif s.free > 0 %}pos{% endif %}">Ledig <strong>{{ s.free }}</strong></span></div>
   <div class="small">Beholdning {{ s.produced }} · Reservert {{ s.reserved }} · Levert {{ s.delivered }}</div>
   <div class="grid3">
-    <form method="post" action="{{ base }}/sesonger/lager"><input type="hidden" name="product_id" value="{{ s.id }}"><input type="hidden" name="delta" value="-1"><button class="btn ghost full">−1</button></form>
-    <form method="post" action="{{ base }}/sesonger/lager"><input type="hidden" name="product_id" value="{{ s.id }}"><input type="hidden" name="delta" value="1"><button class="btn primary full">+1 pakket</button></form>
+    <form method="post" action="{{ base }}/sesonger/lager"><input type="hidden" name="product_id" value="{{ s.id }}"><input type="hidden" name="season_id" value="{{ season.id }}"><input type="hidden" name="delta" value="-1"><button class="btn ghost full">−1</button></form>
+    <form method="post" action="{{ base }}/sesonger/lager"><input type="hidden" name="product_id" value="{{ s.id }}"><input type="hidden" name="season_id" value="{{ season.id }}"><input type="hidden" name="delta" value="1"><button class="btn primary full">+1 pakket</button></form>
     <details class="setstock"><summary class="btn ghost full">Sett</summary>
-      <form method="post" action="{{ base }}/sesonger/lager/sett" class="inline"><input type="hidden" name="product_id" value="{{ s.id }}"><input name="produced" type="number" inputmode="numeric" value="{{ s.produced }}"><button class="btn">OK</button></form>
+      <form method="post" action="{{ base }}/sesonger/lager/sett" class="inline"><input type="hidden" name="product_id" value="{{ s.id }}"><input type="hidden" name="season_id" value="{{ season.id }}"><input name="produced" type="number" inputmode="numeric" value="{{ s.produced }}"><button class="btn">OK</button></form>
     </details>
   </div>
 </div>
-{% endfor %}
+{% else %}<p class="empty">Ingen aktive produkter.</p>{% endfor %}
 <a class="btn ghost full" href="{{ base }}/produkter">Produkter og priser →</a>
 
 <h2>Fase for {{ season.name }}</h2>

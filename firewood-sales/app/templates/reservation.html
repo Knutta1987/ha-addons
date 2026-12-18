@@ -20,11 +20,12 @@
 
 <section class="card">
   {% for l in lines %}
-  <div class="row"><span>{{ l.qty }} × {{ l.product_name }}</span><span>{{ (l.qty * l.unit_price) | kr }} kr</span></div>
+  <div class="row"><span>{{ l.qty }} × {{ l.product_name }}{% if line_src[l.id] %} <span class="badge {{ 'src-ext' if l.external else 'src-old' }}">{{ line_src[l.id] }}</span>{% endif %}</span><span>{{ (l.qty * l.unit_price) | kr }} kr</span></div>
   {% endfor %}
   {% if r.delivery_price %}<div class="row"><span>Levering</span><span>{{ r.delivery_price | kr }} kr</span></div>{% endif %}
   <div class="row total"><span>Totalt</span><span>{{ money.total | kr }} kr</span></div>
   <div class="row"><span>Innbetalt</span><span>{{ money.paid | kr }} kr</span></div>
+  {% if ext.total %}<div class="row small ext-row"><span>Herav {{ external_name }}: {{ ext.total | kr }} kr</span><span>innbetalt {{ ext.paid | kr }} kr</span></div>{% endif %}
   {% if r.status != 'avbestilt' %}
     {% if money.remaining < 0 %}
     <div class="row total"><span>Overbetalt</span><span>{{ (-money.remaining) | kr }} kr</span></div>
@@ -38,6 +39,23 @@
   {% if r.snooze_until %}<div class="small">Påminnelser utsatt til {{ r.snooze_until | dato }}</div>{% endif %}
   {% if r.notes %}<p class="note">{{ r.notes }}</p>{% endif %}
 </section>
+
+{% if bags.total and r.status == 'levert' %}
+<section class="card bags {% if bags.out %}warnbox{% endif %}">
+  <div class="row"><strong>Notsekker</strong><span>{% if bags.out %}<span class="neg">{{ bags.out }} ute hos kunden</span>{% else %}Alle returnert ✓{% endif %}</span></div>
+  <form method="post" action="{{ base }}/reservasjoner/{{ r.id }}/notsekker" class="inline">
+    <label class="small">Returnert av {{ bags.total }}</label>
+    <div class="stepper" data-stepper>
+      <button type="button" data-d="-1">−</button>
+      <input name="returned" type="number" inputmode="numeric" min="0" max="{{ bags.total }}" value="{{ bags.returned }}">
+      <button type="button" data-d="1">＋</button>
+    </div>
+    <button class="btn">Lagre</button>
+  </form>
+</section>
+{% elif bags.total %}
+<p class="small">{{ bags.total }} notsekk{{ 'er' if bags.total != 1 else '' }} i bestillingen – skal returneres etter levering.</p>
+{% endif %}
 
 {% if r.status != 'avbestilt' %}
 <section class="actions">
@@ -60,7 +78,7 @@
 <section class="card">
   {% for p in payments %}
   <details class="pay">
-    <summary class="row"><span>{{ p.paid_date | dato }} · {{ METHOD_NAMES.get(p.method, p.method) }}{% if p.note %} · <span class="small">{{ p.note }}</span>{% endif %}</span><strong class="{% if p.amount < 0 %}neg{% endif %}">{% if p.amount < 0 %}−{{ (-p.amount) | kr }}{% else %}{{ p.amount | kr }}{% endif %} kr</strong></summary>
+    <summary class="row"><span>{{ p.paid_date | dato }} · {{ METHOD_NAMES.get(p.method, p.method) }}{% if p.note %} · <span class="small">{{ p.note }}</span>{% endif %}</span><strong class="{% if p.amount < 0 %}neg{% endif %}">{% if p.amount < 0 %}−{{ (-p.amount) | kr }}{% else %}{{ p.amount | kr }}{% endif %} kr{% if p.external_amount %}<span class="small block">herav {{ p.external_amount | abs | kr }} kr {{ external_name }}</span>{% endif %}</strong></summary>
     <form method="post" action="{{ base }}/innbetalinger/{{ p.id }}/endre" class="stack">
       <div class="grid2">
         <input name="amount" type="number" inputmode="numeric" value="{{ p.amount | abs }}">
@@ -68,6 +86,7 @@
       </div>
       <select name="method">{% for k, v in METHOD_NAMES.items() %}<option value="{{ k }}" {% if k == p.method %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
       <input name="note" value="{{ p.note }}" placeholder="Notat">
+      {% if ext.total or p.external_amount %}<label class="small">Herav {{ external_name }} (kr)<input name="external_amount" type="number" inputmode="numeric" value="{{ p.external_amount | abs }}"></label>{% endif %}
       <div class="grid2"><button class="btn">Lagre</button><button class="btn danger" name="slett" value="1" onclick="return confirm('Slette innbetalingen?')">Slett</button></div>
     </form>
   </details>
@@ -83,6 +102,8 @@
       <label><input type="radio" name="method" value="tilbakebetalt"><span>Tilbake&shy;betalt</span></label>
     </div>
     <input name="note" placeholder="Notat (valgfritt)">
+    {% if ext.total %}<label class="small">Herav {{ external_name }} (kr)<input name="external_amount" type="number" inputmode="numeric" placeholder="Fylles ut automatisk hvis tom"></label>
+    <p class="small">Står feltet tomt, fordeles beløpet automatisk etter hva som gjenstår på hvert lager.</p>{% endif %}
     <label class="check small"><input type="checkbox" name="tillat_over" value="1"> Tillat overbetaling</label>
     <button class="btn primary full">＋ Registrer innbetaling</button>
   </form>
@@ -91,7 +112,7 @@
 <h2>Betalingsfrist og avtale</h2>
 <section class="card">
   {% if not installments %}
-  <p class="small">Uten avtale forfaller alt {{ default_due_days }} dager etter levering, eller på en egen frist:</p>
+  <p class="small">Uten avtale forfaller alt {% if default_due_days|int == 0 %}ved levering/henting{% else %}{{ default_due_days }} dager etter levering{% endif %}, eller på en egen frist:</p>
   <form method="post" action="{{ base }}/reservasjoner/{{ r.id }}/frist" class="inline">
     <input type="date" name="due_date" value="{{ r.due_date or '' }}">
     <button class="btn">Sett frist</button>
@@ -172,6 +193,12 @@
         <button type="button" data-d="1">＋</button>
       </div>
       <label class="price small">kr/stk <input name="price_{{ p.id }}" type="number" inputmode="numeric" value="{{ qty[p.id].unit_price if qty.get(p.id) else p.price }}"></label>
+      {% set cur = ('ekstern' if qty[p.id].external else (qty[p.id].stock_season_id|string)) if qty.get(p.id) else (r.season_id|string) %}
+      <label class="src small">Fra lager
+        <select name="src_{{ p.id }}">
+          {% for o in sources %}<option value="{{ o.value }}" {% if o.value == cur %}selected{% endif %}>{{ o.label }}{% if o.free is not none and o.free.get(p.id) is not none %} – ledig {{ o.free[p.id] }}{% endif %}</option>{% endfor %}
+        </select>
+      </label>
     </div>
     {% endfor %}
     <div class="seg">

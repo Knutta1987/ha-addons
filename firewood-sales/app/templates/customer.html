@@ -36,6 +36,7 @@
   <div class="tile"><div class="label">Bestillinger</div><div class="big">{{ stats.total }}</div><div class="small">{{ stats.delivered }} levert · {{ stats.cancelled }} avbestilt</div></div>
   <div class="tile {% if stats.balance > 0 %}warn{% endif %}"><div class="label">Saldo</div><div class="big">{{ stats.balance | kr }} kr</div><div class="small">{% if stats.overdue_history %}{{ stats.overdue_history }} forfallsvarsler før{% else %}Ingen forfall før{% endif %}</div></div>
 </section>
+{% if bags %}<div class="alert">Notsekker ute hos kunden: {% for b in bags %}<a href="{{ base }}/reservasjoner/{{ b.id }}">{{ b.out }} ({{ b.season_name }})</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
 {% if stats.warn %}<div class="alert">Denne kunden har avbestilt {{ stats.cancelled }} av {{ stats.total }} bestillinger. Vurder forskudd.</div>{% endif %}
 {% if c.notes %}<p class="note">{{ c.notes }}</p>{% endif %}
 {% if c.no_messages %}<p class="badge">Ønsker ikke meldinger</p>{% endif %}

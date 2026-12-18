@@ -14,6 +14,12 @@
   <a class="tile {% if t.overdue %}warn{% endif %}" href="#forfalt"><div class="label">Forfalt</div><div class="big">{{ t.overdue | kr }} kr</div><div class="small">{{ t.overdue_count }} reservasjoner</div></a>
   <a class="tile" href="{{ base }}/reservasjoner?status=reservert"><div class="label">Ikke levert</div><div class="big">{{ t.to_deliver }}</div></a>
   <div class="tile"><div class="label">Innbetalt i sesongen</div><div class="small">Vipps <strong>{{ t.vipps | kr }}</strong> kr<br>Kontant <strong>{{ t.kontant | kr }}</strong> kr</div></div>
+  {% if t.ext_qty or t.ext_vipps or t.ext_kontant %}
+  <div class="tile ext"><div class="label">{{ t.external_name }}</div><div class="small">{{ t.ext_qty }} sekker · {{ t.ext_kr | kr }} kr<br>Vipps <strong>{{ t.ext_vipps | kr }}</strong> kr<br>Kontant <strong>{{ t.ext_kontant | kr }}</strong> kr{% if t.ext_refund %}<br>Tilbakebetalt <strong>{{ t.ext_refund | abs | kr }}</strong> kr{% endif %}</div></div>
+  {% endif %}
+  {% if t.bags_out %}
+  <a class="tile warn" href="#notsekker"><div class="label">Notsekker ute</div><div class="big">{{ t.bags_out }}</div><div class="small">hos {{ bags|length }} kunde{{ 'r' if bags|length != 1 else '' }}</div></a>
+  {% endif %}
 </section>
 
 <div class="head-row"><h2>Lager</h2><a class="small" href="{{ base }}/sesonger" style="margin-top:28px">Juster →</a></div>
@@ -29,6 +35,26 @@
     {% endfor %}
   </table>
 </div>
+
+{% for lo in leftovers %}
+<div class="head-row"><h2>Restlager {{ lo.season.name }}</h2><a class="small" href="{{ base }}/sesonger?sesong={{ lo.season.id }}" style="margin-top:28px">Juster →</a></div>
+<div class="card">
+  <table class="stock">
+    <tr><th></th><th>Beholdning</th><th>Reservert</th><th>Ledig</th></tr>
+    {% for s in lo.rows %}
+    <tr><td>{{ s.name }}</td><td>{{ s.produced }}</td><td>{{ s.reserved }}</td>
+      <td class="{% if s.free < 0 %}neg{% elif s.free > 0 %}pos{% endif %}"><strong>{{ s.free }}</strong></td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endfor %}
+
+{% if bags %}
+<h2 id="notsekker">Notsekker hos kunder</h2>
+<section class="card">
+  {% for b in bags %}<a class="row" href="{{ base }}/reservasjoner/{{ b.id }}"><span>{{ b.customer_name }} <span class="small">· {{ b.season_name }}{% if b.delivered_date %} · levert {{ b.delivered_date | dato }}{% endif %}</span></span><strong class="neg">{{ b.out }}</strong></a>{% endfor %}
+</section>
+{% endif %}
 
 <h2 id="forfalt">Forfalte betalinger</h2>
 {% for r in overdue %}{{ res_card(r, base) }}{% else %}<p class="empty">Ingen forfalte betalinger 👍</p>{% endfor %}

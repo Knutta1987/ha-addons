@@ -13,6 +13,8 @@
   <label>Treslag<input name="wood" value="{{ p.wood if p else '' }}" placeholder="Bjørk, eik, blandet …"></label>
   <label>Rekkefølge<input name="sort" type="number" inputmode="numeric" value="{{ p.sort if p else 10 }}"></label>
   <label class="check"><input type="checkbox" name="active" value="1" {% if not p or p.active %}checked{% endif %}> Aktiv (vises ved nye reservasjoner)</label>
+  <label class="check"><input type="checkbox" name="returnable" value="1" {% if p and p.returnable %}checked{% endif %}> Sekken skal returneres (f.eks. notsekk)</label>
+  <p class="small">Returnerbare sekker telles som «ute hos kunden» etter levering, til du registrerer at de er levert tilbake.</p>
   <p class="small">Prisendringer påvirker ikke reservasjoner som allerede er lagret.</p>
   <button class="btn primary">Lagre</button>
 </form>

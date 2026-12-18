@@ -1,5 +1,13 @@
 # Endringer
 
+## 0.4.0
+- Egen lagerbeholdning per sesong. Lager-siden har faner for hver sesong, og Oversikt viser restlager fra andre sesonger.
+- «Fra lager» på hver produktlinje i ny og endret reservasjon: eget lager for en valgt sesong, eller et eksternt lager. Linjer fra eksternt lager trekkes ikke fra egen beholdning. Eksisterende linjer kobles automatisk til reservasjonens sesong.
+- Eksternt lager: navnet settes under Innstillinger og vises bare i appen, aldri i meldinger til kunden. Innbetalinger får feltet «Herav eksternt lager», som fylles ut automatisk hvis det står tomt. Oversikt viser eksternt lager for seg med Vipps og kontant.
+- Returnerbare sekker (f.eks. notsekk): kryss av på produktet. Leverte sekker telles som «ute hos kunden» til de registreres som returnert, og vises på reservasjonen, kundekortet og Oversikt.
+- Betalingsfrist kan settes til 0 dager (`default_due_days: 0`), som betyr forfall ved levering/henting.
+- Nye maler «Info om henting» og «Info om levering». Reservasjonen viser den som passer, og plassholderen {leveringsinfo} kan brukes i andre maler.
+
 ## 0.3.0
 - Adressen er delt i Adresse, Postnummer og Poststed. Adresser som allerede er lagret, deles automatisk når de følger mønsteret «Gate 1, 1234 Sted». Andre blir stående urørt.
 - Avkryssing for hvor kunden tok kontakt: «Messenger» og «Finn». Vises som merker i kundelisten, på kundekortet og på reservasjonen.

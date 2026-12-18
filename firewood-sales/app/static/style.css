@@ -225,3 +225,17 @@ details[open] > summary { margin-bottom: 8px; }
 .phone-num { font-size: 1.15rem; font-weight: 600; letter-spacing: .02em; user-select: all; -webkit-user-select: all; }
 .badge.via-messenger { border: 1px solid #5b8def; color: #a9c3ff; }
 .badge.via-finn { border: 1px solid #3fb6c9; color: #9fe3ee; }
+
+/* 0.4.0 */
+.src { display: block; grid-column: 1 / -1; }
+.src select { margin-top: 4px; }
+.badge.src-ext { border: 1px solid var(--orange); color: var(--orange-hi); text-transform: none; }
+.badge.src-old { border: 1px solid var(--line); text-transform: none; }
+.ext-row { color: var(--muted); }
+.block { display: block; font-weight: 400; text-align: right; }
+.tile.ext { border-color: var(--orange); }
+.season-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 4px 0 8px; padding-bottom: 2px; }
+.season-tabs a { flex: 0 0 auto; padding: 8px 14px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.season-tabs a.on { background: var(--orange); border-color: var(--orange); color: #1b1206; }
+.bags .inline { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.warnbox { border-color: var(--orange); }

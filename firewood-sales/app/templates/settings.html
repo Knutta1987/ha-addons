@@ -6,7 +6,7 @@
 <section class="card stack">
   {% if ha_enabled %}
   <div class="row"><span>Varsler sendes til</span>{% if opts.notify_service %}<code>{{ opts.notify_service }}</code>{% else %}<span class="neg">Ikke satt</span>{% endif %}</div>
-  <div class="row"><span>Standard betalingsfrist</span><span>{{ opts.default_due_days }} dager etter levering</span></div>
+  <div class="row"><span>Standard betalingsfrist</span><span>{% if opts.default_due_days|int == 0 %}Ved levering/henting{% else %}{{ opts.default_due_days }} dager etter levering{% endif %}</span></div>
   <div class="row"><span>Påminnelser sendes</span><span>kl. {{ opts.reminder_hour }}, gjentas hver {{ opts.repeat_reminder_days }}. dag</span></div>
   <p class="small">Endres under fanen «Konfigurasjon» på appen i Home Assistant.</p>
   <form method="post" action="{{ base }}/innstillinger/testvarsel"><button class="btn full">Send testvarsel</button></form>
@@ -19,7 +19,9 @@
 <h2>SMS-maler</h2>
 <form method="post" action="{{ base }}/innstillinger/maler" class="card stack">
   <label>Avsender / signatur ({avsender})<input name="avsender" value="{{ avsender }}" placeholder="F.eks. «Mvh Navn, Gårdsnavn»"></label>
-  <p class="small">Felter som fylles inn: {fornavn} {navn} {produkter} {total} {gjenstar} {forfalt} {frist} {sesong} {siste_utlevering} {levering} {avsender}</p>
+  <label>Navn på eksternt lager<input name="external_name" value="{{ ext_name }}" placeholder="Eksternt lager"></label>
+  <p class="small">Vises bare i appen, aldri i meldinger til kunden. Brukes når du selger sekker fra et lager som ikke er ditt.</p>
+  <p class="small">Felter som fylles inn: {fornavn} {navn} {produkter} {total} {gjenstar} {forfalt} {frist} {sesong} {siste_utlevering} {levering} {avsender} {leveringsinfo}. {leveringsinfo} er teksten fra «Info om henting» eller «Info om levering», avhengig av bestillingen.</p>
   {% for k, label in labels.items() %}
   <label>{{ label }}<textarea name="{{ k }}" rows="4">{{ tpls[k] }}</textarea></label>
   {% endfor %}
@@ -48,5 +50,5 @@
   <button class="btn danger">Slett testdata</button>
 </form>
 {% endif %}
-<p class="small center">Vedsalg v0.3.0</p>
+<p class="small center">Vedsalg v0.4.0</p>
 {% endblock %}

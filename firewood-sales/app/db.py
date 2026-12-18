@@ -30,6 +30,12 @@ DEFAULT_TEMPLATES = {
         "Hei {fornavn}! En vennlig påminnelse om {forfalt} kr for ved (forfall {frist}). "
         "Gi beskjed om noe er uklart. {avsender}"
     ),
+    "info_henting": (
+        "Hei {fornavn}! Veden ({produkter}) hentes etter avtale, senest {siste_utlevering}. {avsender}"
+    ),
+    "info_levering": (
+        "Hei {fornavn}! Veden ({produkter}) leveres etter avtale, senest {siste_utlevering}. {avsender}"
+    ),
     "sms_aapen": (
         "Hei {fornavn}! Reservasjon av ved for sesongen {sesong} er nå åpen. "
         "Svar på denne meldingen om du vil reservere. Svar STOPP om du ikke ønsker flere meldinger. {avsender}"
@@ -40,6 +46,8 @@ TEMPLATE_LABELS = {
     "sms_bekreftelse": "Bekreftelse på reservasjon",
     "sms_klar": "Veden er klar",
     "sms_paaminnelse": "Betalingspåminnelse",
+    "info_henting": "Info om henting",
+    "info_levering": "Info om levering",
     "sms_aapen": "Reservasjon åpen",
 }
 
@@ -55,7 +63,8 @@ CREATE TABLE IF NOT EXISTS products (
   length_cm INTEGER,
   price INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
-  sort INTEGER NOT NULL DEFAULT 0
+  sort INTEGER NOT NULL DEFAULT 0,
+  returnable INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS seasons (
@@ -104,7 +113,8 @@ CREATE TABLE IF NOT EXISTS reservations (
   cancel_reason TEXT DEFAULT '',
   due_date TEXT,
   snooze_until TEXT,
-  notes TEXT DEFAULT ''
+  notes TEXT DEFAULT '',
+  bags_returned INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS reservation_lines (
@@ -112,7 +122,9 @@ CREATE TABLE IF NOT EXISTS reservation_lines (
   reservation_id INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
   product_id INTEGER NOT NULL REFERENCES products(id),
   qty INTEGER NOT NULL,
-  unit_price INTEGER NOT NULL
+  unit_price INTEGER NOT NULL,
+  stock_season_id INTEGER,
+  external INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS payments (
@@ -121,7 +133,8 @@ CREATE TABLE IF NOT EXISTS payments (
   paid_date TEXT NOT NULL,
   amount INTEGER NOT NULL,
   method TEXT NOT NULL,
-  note TEXT DEFAULT ''
+  note TEXT DEFAULT '',
+  external_amount INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS installments (
@@ -186,6 +199,17 @@ def init_db(demo: bool = True) -> None:
                          ("via_messenger", "INTEGER NOT NULL DEFAULT 0"), ("via_finn", "INTEGER NOT NULL DEFAULT 0")):
             if col not in cols:
                 conn.execute(f"ALTER TABLE customers ADD COLUMN {col} {ddl}")
+        # 0.4.0: lager per sesong / eksternt lager per linje, notsekker, herav eksternt i innbetalinger
+        for table, col, ddl in (("products", "returnable", "INTEGER NOT NULL DEFAULT 0"),
+                                ("reservations", "bags_returned", "INTEGER NOT NULL DEFAULT 0"),
+                                ("reservation_lines", "stock_season_id", "INTEGER"),
+                                ("reservation_lines", "external", "INTEGER NOT NULL DEFAULT 0"),
+                                ("payments", "external_amount", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+        conn.execute("""UPDATE reservation_lines SET stock_season_id =
+                          (SELECT season_id FROM reservations r WHERE r.id = reservation_lines.reservation_id)
+                        WHERE stock_season_id IS NULL AND external = 0""")
         if get_setting(conn, "address_split") is None:
             split_old_addresses(conn)
             set_setting(conn, "address_split", "1")
@@ -358,10 +382,10 @@ def stock_overview(conn, season_id):
                COALESCE(s.produced, 0) AS produced,
                COALESCE((SELECT SUM(l.qty) FROM reservation_lines l
                          JOIN reservations r ON r.id = l.reservation_id
-                         WHERE r.season_id = ? AND l.product_id = p.id AND r.status != 'avbestilt'), 0) AS reserved,
+                         WHERE l.external = 0 AND l.stock_season_id = ? AND l.product_id = p.id AND r.status != 'avbestilt'), 0) AS reserved,
                COALESCE((SELECT SUM(l.qty) FROM reservation_lines l
                          JOIN reservations r ON r.id = l.reservation_id
-                         WHERE r.season_id = ? AND l.product_id = p.id AND r.status = 'levert'), 0) AS delivered
+                         WHERE l.external = 0 AND l.stock_season_id = ? AND l.product_id = p.id AND r.status = 'levert'), 0) AS delivered
         FROM products p
         LEFT JOIN stock s ON s.product_id = p.id AND s.season_id = ?
         ORDER BY p.sort, p.name
@@ -510,31 +534,150 @@ def inactive_customers(conn, years):
 # ---------------------------------------------------------------- reservasjoner
 
 def add_reservation(conn, customer_id, season_id, lines, delivery_type, delivery_price, notes=""):
+    """lines: (product_id, antall, pris) eller (product_id, antall, pris, kilde).
+    kilde er en sesong-id (eget lager for den sesongen) eller «ekstern». Standard er reservasjonens sesong."""
     cur = conn.execute(
         "INSERT INTO reservations(customer_id, season_id, delivery_type, delivery_price, created, notes) VALUES (?,?,?,?,?,?)",
         (customer_id, season_id, delivery_type, int(delivery_price or 0), now_str(), notes.strip()),
     )
     rid = cur.lastrowid
-    for product_id, qty, price in lines:
-        if qty > 0:
-            conn.execute(
-                "INSERT INTO reservation_lines(reservation_id, product_id, qty, unit_price) VALUES (?,?,?,?)",
-                (rid, product_id, qty, price),
-            )
-    add_log(conn, "Reservasjon opprettet: " + lines_text(conn, rid), rid, customer_id)
+    insert_lines(conn, rid, season_id, lines)
+    add_log(conn, "Reservasjon opprettet: " + lines_text(conn, rid, with_source=True), rid, customer_id)
     return rid
+
+
+def insert_lines(conn, rid, season_id, lines):
+    for line in lines:
+        product_id, qty, price = line[:3]
+        source = line[3] if len(line) > 3 else season_id
+        if qty > 0:
+            external = source == EXTERNAL
+            conn.execute(
+                """INSERT INTO reservation_lines(reservation_id, product_id, qty, unit_price, stock_season_id, external)
+                   VALUES (?,?,?,?,?,?)""",
+                (rid, product_id, qty, price, None if external else int(source or season_id), int(external)),
+            )
+
+
+EXTERNAL = "ekstern"
+
+
+def external_name(conn) -> str:
+    return (get_setting(conn, "external_name", "") or "").strip() or "Eksternt lager"
+
+
+def parse_source(value, default_season_id):
+    """Verdien fra «Fra lager»-valget: «ekstern» eller en sesong-id."""
+    if value == EXTERNAL:
+        return EXTERNAL
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default_season_id
+
+
+def source_options(conn, current_season_id, keep_ids=()):
+    """Valg i «Fra lager»: aktiv sesong, sesonger med beholdning, sesonger som allerede er brukt, og eksternt lager."""
+    out = []
+    for s in conn.execute("SELECT * FROM seasons ORDER BY name DESC").fetchall():
+        free = {x["id"]: x["free"] for x in stock_overview(conn, s["id"])}
+        has_stock = conn.execute("SELECT COALESCE(SUM(produced),0) FROM stock WHERE season_id=?", (s["id"],)).fetchone()[0] > 0
+        if s["id"] == current_season_id or has_stock or s["id"] in keep_ids:
+            out.append({"value": str(s["id"]), "label": f"Eget lager {s['name']}", "free": free})
+    out.append({"value": EXTERNAL, "label": external_name(conn), "free": None})
+    return out
 
 
 def lines_for(conn, rid):
     return conn.execute(
-        """SELECT l.*, p.name AS product_name FROM reservation_lines l
-           JOIN products p ON p.id = l.product_id WHERE l.reservation_id=? ORDER BY p.sort""",
+        """SELECT l.*, p.name AS product_name, p.returnable, s.name AS stock_season_name
+           FROM reservation_lines l JOIN products p ON p.id = l.product_id
+           LEFT JOIN seasons s ON s.id = l.stock_season_id
+           WHERE l.reservation_id=? ORDER BY p.sort""",
         (rid,),
     ).fetchall()
 
 
-def lines_text(conn, rid):
-    return ", ".join(f"{l['qty']} × {l['product_name']}" for l in lines_for(conn, rid)) or "ingen produkter"
+def line_source_label(conn, line, reservation_season_id=None) -> str:
+    """Kort merke for hvor linjen tas fra. Tom tekst når den tas fra reservasjonens egen sesong."""
+    if line["external"]:
+        return external_name(conn)
+    if reservation_season_id is not None and line["stock_season_id"] == reservation_season_id:
+        return ""
+    return f"Lager {line['stock_season_name']}" if line["stock_season_name"] else ""
+
+
+def lines_text(conn, rid, with_source=False):
+    """Produktliste. Uten lagerkilde som standard, fordi teksten også brukes i SMS til kunden."""
+    parts = []
+    season_id = None
+    if with_source:
+        row = conn.execute("SELECT season_id FROM reservations WHERE id=?", (rid,)).fetchone()
+        season_id = row["season_id"] if row else None
+    for l in lines_for(conn, rid):
+        t = f"{l['qty']} × {l['product_name']}"
+        if with_source:
+            src = line_source_label(conn, l, season_id)
+            if src:
+                t += f" ({src})"
+        parts.append(t)
+    return ", ".join(parts) or "ingen produkter"
+
+
+def external_money(conn, rid):
+    """Hvor mye av bestillingen som gjelder eksternt lager, og hvor mye av det som er betalt."""
+    total = conn.execute("SELECT COALESCE(SUM(qty*unit_price),0) FROM reservation_lines WHERE reservation_id=? AND external=1",
+                         (rid,)).fetchone()[0]
+    paid = conn.execute("SELECT COALESCE(SUM(external_amount),0) FROM payments WHERE reservation_id=?", (rid,)).fetchone()[0]
+    return {"total": total, "paid": paid, "remaining": total - paid}
+
+
+def suggest_external_share(conn, rid, amount, method):
+    """Foreslått del av en innbetaling som gjelder eksternt lager: fordeles etter hva som gjenstår."""
+    ext = external_money(conn, rid)
+    if ext["total"] == 0:
+        return 0
+    amount = signed_amount(amount, method)
+    m = reservation_money(conn, rid)
+    if amount < 0:  # tilbakebetaling: fordel etter det som er innbetalt
+        if m["paid"] <= 0:
+            return 0
+        return -min(ext["paid"], round(-amount * ext["paid"] / m["paid"]))
+    rest = max(m["remaining"], 0)
+    ext_rest = max(ext["remaining"], 0)
+    if rest <= 0 or ext_rest <= 0:
+        return 0
+    return min(ext_rest, round(amount * ext_rest / rest))
+
+
+def bags_out(conn, rid):
+    """Notsekker (returnerbare sekker) på en levert reservasjon: utlevert, returnert og ute."""
+    r = conn.execute("SELECT status, bags_returned FROM reservations WHERE id=?", (rid,)).fetchone()
+    total = conn.execute(
+        """SELECT COALESCE(SUM(l.qty),0) FROM reservation_lines l JOIN products p ON p.id=l.product_id
+           WHERE l.reservation_id=? AND p.returnable=1""", (rid,)).fetchone()[0]
+    returned = min(r["bags_returned"] or 0, total)
+    out = total - returned if r["status"] == "levert" else 0
+    return {"total": total, "returned": returned, "out": out}
+
+
+def bags_out_list(conn, customer_id=None):
+    """Leverte reservasjoner med notsekker som ikke er returnert."""
+    sql = """SELECT r.id, r.customer_id, c.name AS customer_name, s.name AS season_name, r.delivered_date
+             FROM reservations r JOIN customers c ON c.id=r.customer_id JOIN seasons s ON s.id=r.season_id
+             WHERE r.status='levert'"""
+    args = []
+    if customer_id:
+        sql += " AND r.customer_id=?"
+        args.append(customer_id)
+    out = []
+    for r in conn.execute(sql + " ORDER BY r.delivered_date", args).fetchall():
+        b = bags_out(conn, r["id"])
+        if b["out"] > 0:
+            d = dict(r)
+            d.update(b)
+            out.append(d)
+    return out
 
 
 def get_reservation(conn, rid):
@@ -649,15 +792,27 @@ def signed_amount(amount, method):
     return -amount if method == "tilbakebetalt" else amount
 
 
-def add_payment(conn, rid, paid_date, amount, method, note=""):
+def add_payment(conn, rid, paid_date, amount, method, note="", external_amount=None):
+    """external_amount: hvor mye som gjelder eksternt lager. None = foreslås automatisk."""
+    if external_amount is None:
+        external_amount = suggest_external_share(conn, rid, amount, method)
     amount = signed_amount(amount, method)
+    external_amount = clamp_external(amount, external_amount)
     r = conn.execute("SELECT customer_id FROM reservations WHERE id=?", (rid,)).fetchone()
     conn.execute(
-        "INSERT INTO payments(reservation_id, paid_date, amount, method, note) VALUES (?,?,?,?,?)",
-        (rid, paid_date, int(amount), method, note.strip()),
+        "INSERT INTO payments(reservation_id, paid_date, amount, method, note, external_amount) VALUES (?,?,?,?,?,?)",
+        (rid, paid_date, int(amount), method, note.strip(), external_amount),
     )
     label = "Tilbakebetaling" if amount < 0 else "Innbetaling"
-    add_log(conn, f"{label} {fmt_kr(abs(int(amount)))} kr ({METHOD_NAMES.get(method, method)})", rid, r["customer_id"])
+    extra = f", herav {fmt_kr(abs(external_amount))} kr {external_name(conn)}" if external_amount else ""
+    add_log(conn, f"{label} {fmt_kr(abs(int(amount)))} kr ({METHOD_NAMES.get(method, method)}{extra})", rid, r["customer_id"])
+
+
+def clamp_external(amount, external_amount):
+    """Delen for eksternt lager har samme fortegn som beløpet og kan ikke være større enn det."""
+    ext = abs(int(external_amount or 0))
+    ext = min(ext, abs(int(amount)))
+    return -ext if amount < 0 else ext
 
 
 QUICK_NOTE = "Betalt ved levering"
@@ -714,11 +869,19 @@ def totals(conn, opts=None):
         "SELECT COUNT(*) FROM reservations WHERE status='reservert' AND season_id=?", (season["id"],)
     ).fetchone()[0]
     season_paid = conn.execute(
-        """SELECT p.method, COALESCE(SUM(p.amount),0) AS s FROM payments p JOIN reservations r ON r.id=p.reservation_id
+        """SELECT p.method, COALESCE(SUM(p.amount - p.external_amount),0) AS own, COALESCE(SUM(p.external_amount),0) AS ext
+           FROM payments p JOIN reservations r ON r.id=p.reservation_id
            WHERE r.season_id=? GROUP BY p.method""",
         (season["id"],),
     ).fetchall()
-    by_method = {row["method"]: row["s"] for row in season_paid}
+    by_method = {row["method"]: row["own"] for row in season_paid}
+    ext_by_method = {row["method"]: row["ext"] for row in season_paid}
+    ext_sold = conn.execute(
+        """SELECT COALESCE(SUM(l.qty),0) AS qty, COALESCE(SUM(l.qty*l.unit_price),0) AS kr FROM reservation_lines l
+           JOIN reservations r ON r.id=l.reservation_id WHERE r.season_id=? AND l.external=1 AND r.status!='avbestilt'""",
+        (season["id"],),
+    ).fetchone()
+    bags = sum(b["out"] for b in bags_out_list(conn))
     return {
         "outstanding": outstanding,
         "overdue": overdue,
@@ -726,6 +889,13 @@ def totals(conn, opts=None):
         "to_deliver": to_deliver,
         "vipps": by_method.get("vipps", 0),
         "kontant": by_method.get("kontant", 0),
+        "ext_vipps": ext_by_method.get("vipps", 0),
+        "ext_kontant": ext_by_method.get("kontant", 0),
+        "ext_refund": ext_by_method.get("tilbakebetalt", 0),
+        "ext_qty": ext_sold["qty"],
+        "ext_kr": ext_sold["kr"],
+        "external_name": external_name(conn),
+        "bags_out": bags,
         "season": season,
     }
 
@@ -774,6 +944,9 @@ def fill_template(conn, key, rid, opts=None):
         "levering": "levering" if r["delivery_type"] == "levering" else "henting",
         "avsender": get_setting(conn, "avsender", "") or "",
     }
+    if key not in ("info_henting", "info_levering"):
+        info_key = "info_levering" if r["delivery_type"] == "levering" else "info_henting"
+        values["leveringsinfo"] = fill_template(conn, info_key, rid, opts)
     text = get_template(conn, key)
     for k, v in values.items():
         text = text.replace("{" + k + "}", str(v))

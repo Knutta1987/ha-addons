@@ -9,6 +9,7 @@
   <div class="row"><strong>{{ p.name }}</strong><span>{{ p.price | kr }} kr</span></div>
   <div class="small">{{ p.description }}</div>
   {% if not p.active %}<span class="badge">Skjult</span>{% endif %}
+  {% if p.returnable %}<span class="badge">Returneres</span>{% endif %}
 </a>
 {% endfor %}
 <a class="btn ghost full" href="{{ base }}/sesonger">← Lager og sesonger</a>

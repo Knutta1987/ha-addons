@@ -119,8 +119,16 @@ async def overview(request: Request):
                 soon.append(r)
         to_deliver = db.active_reservations(conn, season_id=season["id"], status="reservert")
         over_reserved = [s for s in stock if s["free"] < 0]
+        leftovers = []
+        for other in db.seasons(conn):
+            if other["id"] == season["id"]:
+                continue
+            rows = [x for x in db.stock_overview(conn, other["id"]) if x["free"] != 0]
+            if rows:
+                leftovers.append({"season": other, "rows": rows})
+        bags = db.bags_out_list(conn)
     return render(request, "overview.html", t=t, season=season, stock=stock, overdue=overdue,
-                  soon=soon, to_deliver=to_deliver[:8], over_reserved=over_reserved)
+                  soon=soon, to_deliver=to_deliver[:8], over_reserved=over_reserved, leftovers=leftovers, bags=bags)
 
 
 # ================================================================ reservasjoner
@@ -146,11 +154,11 @@ async def reservation_new_form(request: Request, kunde: int | None = None):
         products = conn.execute("SELECT * FROM products WHERE active=1 ORDER BY sort, name").fetchall()
         seasons = db.seasons(conn)
         season = db.current_season(conn)
-        stock = {s["id"]: s for s in db.stock_overview(conn, season["id"])}
+        sources = db.source_options(conn, season["id"])
         customer = conn.execute("SELECT * FROM customers WHERE id=?", (kunde,)).fetchone() if kunde else None
         stats = db.customer_stats(conn, kunde) if customer else None
     return render(request, "reservation_new.html", products=products, seasons=seasons, season=season,
-                  stock=stock, customer=customer, stats=stats)
+                  sources=sources, customer=customer, stats=stats)
 
 
 @app.post("/reservasjoner/ny")
@@ -165,14 +173,16 @@ async def reservation_new(request: Request):
             cid = db.add_customer(conn, f["name"], f["phone"], f["email"], f["address"], postcode=f["postcode"],
                                   city=f["city"], via_messenger=f["via_messenger"], via_finn=f["via_finn"])
             db.add_log(conn, "Kunde opprettet", customer_id=cid)
+        season_id = to_int(form.get("season_id"))
         lines = []
         for p in conn.execute("SELECT id, price FROM products").fetchall():
             qty = to_int(form.get(f"qty_{p['id']}"))
             if qty > 0:
-                lines.append((p["id"], qty, to_int(form.get(f"price_{p['id']}"), p["price"])))
+                lines.append((p["id"], qty, to_int(form.get(f"price_{p['id']}"), p["price"]),
+                              db.parse_source(form.get(f"src_{p['id']}"), season_id)))
         if not lines:
             return go(request, f"/reservasjoner/ny?kunde={cid}", "Velg minst ett produkt")
-        rid = db.add_reservation(conn, cid, to_int(form.get("season_id")), lines, form.get("delivery_type", "henting"),
+        rid = db.add_reservation(conn, cid, season_id, lines, form.get("delivery_type", "henting"),
                                  to_int(form.get("delivery_price")), form.get("notes", ""))
     await after_change()
     return go(request, f"/reservasjoner/{rid}", "Reservasjon lagret")
@@ -194,16 +204,28 @@ async def reservation_detail(request: Request, rid: int):
         stats = db.customer_stats(conn, r["customer_id"])
         products = conn.execute("SELECT * FROM products ORDER BY sort, name").fetchall()
         seasons = db.seasons(conn)
+        line_src = {l["id"]: db.line_source_label(conn, l, r["season_id"]) for l in lines}
+        used = {l["stock_season_id"] for l in lines if l["stock_season_id"]}
+        sources = db.source_options(conn, r["season_id"], keep_ids=used)
+        ext = db.external_money(conn, rid)
+        bags = db.bags_out(conn, rid)
+        ext_name = db.external_name(conn)
         sms = {}
         if (r["phone"] or r["via_messenger"] or r["via_finn"]) and not r["anonymized"]:
             for key, label in db.TEMPLATE_LABELS.items():
                 if key == "sms_aapen":
                     continue
+                if key == "info_henting" and r["delivery_type"] == "levering":
+                    continue
+                if key == "info_levering" and r["delivery_type"] != "levering":
+                    continue
                 text = db.fill_template(conn, key, rid, opts)
                 sms[label] = {"link": db.sms_link(r["phone"], text) if r["phone"] else "", "text": text}
     return render(request, "reservation.html", r=r, money=money, ds=ds, lines=lines, payments=payments,
                   installments=installments, logrows=logrows, stats=stats, sms=sms, products=products,
-                  seasons=seasons, today=db.today().isoformat(), default_due_days=opts["default_due_days"])
+                  seasons=seasons, today=db.today().isoformat(), default_due_days=opts["default_due_days"],
+                  line_src=line_src, sources=sources, ext=ext, bags=bags,
+                  external_name=ext_name)
 
 
 @app.post("/reservasjoner/{rid}/hurtig")
@@ -235,7 +257,8 @@ async def reservation_quick(request: Request, rid: int, handling: str = Form(...
 
 @app.post("/reservasjoner/{rid}/innbetaling")
 async def payment_add(request: Request, rid: int, amount: str = Form(...), method: str = Form("vipps"),
-                      paid_date: str = Form(""), note: str = Form(""), tillat_over: str = Form("")):
+                      paid_date: str = Form(""), note: str = Form(""), tillat_over: str = Form(""),
+                      external_amount: str = Form("")):
     amt = to_int(amount)
     if amt == 0:
         return go(request, f"/reservasjoner/{rid}", "Skriv inn et beløp")
@@ -249,14 +272,16 @@ async def payment_add(request: Request, rid: int, amount: str = Form(...), metho
             return go(request, f"/reservasjoner/{rid}",
                       f"Ikke lagret: {db.fmt_kr(amt)} kr er mer enn gjenstående {db.fmt_kr(max(m['remaining'], 0))} kr. "
                       "Kryss av for overbetaling hvis det stemmer.")
-        db.add_payment(conn, rid, paid_date or db.today().isoformat(), amt, method, note)
+        ext = to_int(external_amount) if external_amount.strip() != "" else None
+        db.add_payment(conn, rid, paid_date or db.today().isoformat(), amt, method, note, external_amount=ext)
     await after_change()
     return go(request, f"/reservasjoner/{rid}", f"{db.fmt_kr(amt)} kr registrert")
 
 
 @app.post("/innbetalinger/{pid}/endre")
 async def payment_edit(request: Request, pid: int, amount: str = Form(...), method: str = Form(...),
-                       paid_date: str = Form(...), note: str = Form(""), slett: str = Form("")):
+                       paid_date: str = Form(...), note: str = Form(""), slett: str = Form(""),
+                       external_amount: str = Form("0")):
     with db.connect() as conn:
         p = conn.execute("SELECT * FROM payments WHERE id=?", (pid,)).fetchone()
         rid = p["reservation_id"]
@@ -266,8 +291,9 @@ async def payment_edit(request: Request, pid: int, amount: str = Form(...), meth
             db.add_log(conn, f"Innbetaling slettet ({db.fmt_kr(p['amount'])} kr, {db.fmt_date(p['paid_date'])})", rid, cid)
             msg = "Innbetaling slettet"
         else:
-            conn.execute("UPDATE payments SET amount=?, method=?, paid_date=?, note=? WHERE id=?",
-                         (db.signed_amount(to_int(amount), method), method, paid_date, note.strip(), pid))
+            new_amt = db.signed_amount(to_int(amount), method)
+            conn.execute("UPDATE payments SET amount=?, method=?, paid_date=?, note=?, external_amount=? WHERE id=?",
+                         (new_amt, method, paid_date, note.strip(), db.clamp_external(new_amt, to_int(external_amount)), pid))
             db.add_log(conn, f"Innbetaling endret: {db.fmt_kr(p['amount'])} → {db.fmt_kr(db.signed_amount(to_int(amount), method))} kr", rid, cid)
             msg = "Innbetaling endret"
     await after_change()
@@ -339,21 +365,38 @@ async def reservation_edit(request: Request, rid: int):
         r = db.get_reservation(conn, rid)
         before = db.lines_text(conn, rid)
         before_money = db.reservation_money(conn, rid)["total"]
+        before = db.lines_text(conn, rid, with_source=True)
+        season_id = to_int(form.get("season_id")) or r["season_id"]
         conn.execute("DELETE FROM reservation_lines WHERE reservation_id=?", (rid,))
+        lines = []
         for p in conn.execute("SELECT id, price FROM products").fetchall():
             qty = to_int(form.get(f"qty_{p['id']}"))
             if qty > 0:
-                conn.execute("INSERT INTO reservation_lines(reservation_id, product_id, qty, unit_price) VALUES (?,?,?,?)",
-                             (rid, p["id"], qty, to_int(form.get(f"price_{p['id']}"), p["price"])))
+                lines.append((p["id"], qty, to_int(form.get(f"price_{p['id']}"), p["price"]),
+                              db.parse_source(form.get(f"src_{p['id']}"), season_id)))
+        db.insert_lines(conn, rid, season_id, lines)
         conn.execute("UPDATE reservations SET delivery_type=?, delivery_price=?, season_id=?, notes=? WHERE id=?",
                      (form.get("delivery_type", "henting"), to_int(form.get("delivery_price")), to_int(form.get("season_id")),
                       (form.get("notes") or "").strip(), rid))
-        after = db.lines_text(conn, rid)
+        after = db.lines_text(conn, rid, with_source=True)
         after_money = db.reservation_money(conn, rid)["total"]
         if before != after or before_money != after_money:
             db.add_log(conn, f"Endret: {before} ({db.fmt_kr(before_money)} kr) → {after} ({db.fmt_kr(after_money)} kr)", rid, r["customer_id"])
     await after_change()
     return go(request, f"/reservasjoner/{rid}", "Reservasjon oppdatert")
+
+
+@app.post("/reservasjoner/{rid}/notsekker")
+async def bags_returned(request: Request, rid: int, returned: str = Form("0")):
+    with db.connect() as conn:
+        b = db.bags_out(conn, rid)
+        n = max(0, min(to_int(returned), b["total"]))
+        cid = conn.execute("SELECT customer_id FROM reservations WHERE id=?", (rid,)).fetchone()[0]
+        conn.execute("UPDATE reservations SET bags_returned=? WHERE id=?", (n, rid))
+        if n != b["returned"]:
+            db.add_log(conn, f"Notsekker returnert: {n} av {b['total']}", rid, cid)
+    await after_change()
+    return go(request, f"/reservasjoner/{rid}", f"Notsekker: {n} av {b['total']} returnert")
 
 
 @app.post("/reservasjoner/{rid}/avbestill")
@@ -451,7 +494,9 @@ async def customer_detail(request: Request, cid: int):
             season = db.current_season(conn)
             body = db.open_message(conn, c["name"], season["name"])
             sms_open = {"link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body}
-    return render(request, "customer.html", c=c, stats=stats, res=res, logrows=logrows,
+    with db.connect() as conn:
+        bags = db.bags_out_list(conn, customer_id=cid)
+    return render(request, "customer.html", c=c, stats=stats, res=res, logrows=logrows, bags=bags,
                   tel=db.normalize_phone(c["phone"]), sms_open=sms_open)
 
 
@@ -540,16 +585,16 @@ async def product_form(request: Request, pid: int):
 @app.post("/produkter/lagre")
 async def product_save(request: Request, pid: str = Form(""), name: str = Form(...), description: str = Form(""),
                        volume_l: str = Form(""), wood: str = Form(""), length_cm: str = Form(""), price: str = Form("0"),
-                       sort: str = Form("0"), active: str = Form("")):
+                       sort: str = Form("0"), active: str = Form(""), returnable: str = Form("")):
     vals = (name.strip(), description.strip(), to_int(volume_l) or None, wood.strip(), to_int(length_cm) or None,
-            to_int(price), int(bool(active)), to_int(sort))
+            to_int(price), int(bool(active)), to_int(sort), int(bool(returnable)))
     with db.connect() as conn:
         if pid:
-            conn.execute("""UPDATE products SET name=?, description=?, volume_l=?, wood=?, length_cm=?, price=?, active=?, sort=?
-                            WHERE id=?""", vals + (int(pid),))
+            conn.execute("""UPDATE products SET name=?, description=?, volume_l=?, wood=?, length_cm=?, price=?, active=?, sort=?,
+                            returnable=? WHERE id=?""", vals + (int(pid),))
         else:
-            conn.execute("""INSERT INTO products(name, description, volume_l, wood, length_cm, price, active, sort)
-                            VALUES (?,?,?,?,?,?,?,?)""", vals)
+            conn.execute("""INSERT INTO products(name, description, volume_l, wood, length_cm, price, active, sort, returnable)
+                            VALUES (?,?,?,?,?,?,?,?,?)""", vals)
     await after_change()
     return go(request, "/produkter", "Produkt lagret")
 
@@ -557,32 +602,45 @@ async def product_save(request: Request, pid: str = Form(""), name: str = Form(.
 # ================================================================ sesonger og lager
 
 @app.get("/sesonger", response_class=HTMLResponse)
-async def seasons_page(request: Request):
+async def seasons_page(request: Request, sesong: int | None = None):
     with db.connect() as conn:
         rows = db.seasons(conn)
         season = db.current_season(conn)
+        if sesong:
+            season = conn.execute("SELECT * FROM seasons WHERE id=?", (sesong,)).fetchone() or season
         stock = db.stock_overview(conn, season["id"])
     return render(request, "seasons.html", rows=rows, season=season, stock=stock)
 
 
+def stock_season(conn, season_id):
+    """Sesongen lagerendringen gjelder: den som er valgt på Lager-siden, ellers aktiv sesong."""
+    if season_id:
+        row = conn.execute("SELECT * FROM seasons WHERE id=?", (season_id,)).fetchone()
+        if row:
+            return row
+    return db.current_season(conn)
+
+
 @app.post("/sesonger/lager")
-async def stock_adjust(request: Request, product_id: int = Form(...), delta: int = Form(...), tilbake: str = Form("/sesonger")):
+async def stock_adjust(request: Request, product_id: int = Form(...), delta: int = Form(...), tilbake: str = Form("/sesonger"),
+                       season_id: str = Form("")):
     with db.connect() as conn:
-        season = db.current_season(conn)
+        season = stock_season(conn, to_int(season_id))
         db.adjust_produced(conn, season["id"], product_id, delta)
     await after_change()
-    return go(request, tilbake if tilbake.startswith("/") else "/sesonger")
+    back = tilbake if tilbake.startswith("/") else "/sesonger"
+    return go(request, f"{back}?sesong={season['id']}" if back == "/sesonger" else back)
 
 
 @app.post("/sesonger/lager/sett")
-async def stock_set(request: Request, product_id: int = Form(...), produced: str = Form("0")):
+async def stock_set(request: Request, product_id: int = Form(...), produced: str = Form("0"), season_id: str = Form("")):
     with db.connect() as conn:
-        season = db.current_season(conn)
+        season = stock_season(conn, to_int(season_id))
         db.adjust_produced(conn, season["id"], product_id, 0)
         conn.execute("UPDATE stock SET produced=? WHERE season_id=? AND product_id=?",
                      (max(0, to_int(produced)), season["id"], product_id))
     await after_change()
-    return go(request, "/sesonger", "Lager oppdatert")
+    return go(request, f"/sesonger?sesong={season['id']}", f"Lager {season['name']} oppdatert")
 
 
 @app.post("/sesonger/fase")
@@ -590,7 +648,7 @@ async def season_phase(request: Request, season_id: int = Form(...), phase: str 
     with db.connect() as conn:
         conn.execute("UPDATE seasons SET phase=?, last_delivery=? WHERE id=?", (phase, last_delivery or None, season_id))
     await after_change()
-    return go(request, "/sesonger", f"Fase: {db.PHASE_NAMES.get(phase, phase)}")
+    return go(request, f"/sesonger?sesong={season_id}", f"Fase: {db.PHASE_NAMES.get(phase, phase)}")
 
 
 @app.post("/sesonger/ny")
@@ -632,7 +690,8 @@ async def settings_page(request: Request):
             (season["id"],)).fetchone()[0]
     with db.connect() as conn:
         avsender = db.get_setting(conn, "avsender", "") or ""
-    return render(request, "settings.html", avsender=avsender, opts=opts, tpls=tpls, labels=db.TEMPLATE_LABELS, demo_count=demo_count,
+        ext_name = db.get_setting(conn, "external_name", "") or ""
+    return render(request, "settings.html", avsender=avsender, ext_name=ext_name, opts=opts, tpls=tpls, labels=db.TEMPLATE_LABELS, demo_count=demo_count,
                   inactive=inactive, recipients=recipients, season=season, seasons=seasons_)
 
 
@@ -641,6 +700,7 @@ async def settings_templates(request: Request):
     form = await request.form()
     with db.connect() as conn:
         db.set_setting(conn, "avsender", (form.get("avsender") or "").strip())
+        db.set_setting(conn, "external_name", (form.get("external_name") or "").strip())
         for k in db.DEFAULT_TEMPLATES:
             v = (form.get(k) or "").strip()
             if v:

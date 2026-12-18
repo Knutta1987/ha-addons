@@ -33,7 +33,6 @@
     <div class="prod">
       <div class="prod-name">
         <strong>{{ p.name }}</strong>
-        <div class="small">{% set st = stock.get(p.id) %}{% if st %}Ledig: <span class="{% if st.free <= 0 %}neg{% endif %}">{{ st.free }}</span>{% endif %}</div>
       </div>
       <div class="stepper" data-stepper>
         <button type="button" data-d="-1">−</button>
@@ -41,6 +40,11 @@
         <button type="button" data-d="1">＋</button>
       </div>
       <label class="price small">kr/stk <input name="price_{{ p.id }}" type="number" inputmode="numeric" value="{{ p.price }}"></label>
+      <label class="src small">Fra lager
+        <select name="src_{{ p.id }}">
+          {% for o in sources %}<option value="{{ o.value }}" {% if o.value == season.id|string %}selected{% endif %}>{{ o.label }}{% if o.free is not none and o.free.get(p.id) is not none %} – ledig {{ o.free[p.id] }}{% endif %}</option>{% endfor %}
+        </select>
+      </label>
     </div>
     {% endfor %}
   </fieldset>

@@ -1,5 +1,5 @@
 name: Vedsalg
-version: "0.3.0"
+version: "0.4.0"
 slug: firewood_sales
 description: Kundesystem for vedsalg – kunder, sesonger, reservasjoner, lager, innbetalinger og varsler.
 arch:
@@ -25,7 +25,7 @@ options:
   demo_data: true
 schema:
   notify_service: str?
-  default_due_days: int(1,120)
+  default_due_days: int(0,120)
   reminder_hour: int(0,23)
   repeat_reminder_days: int(1,60)
   morning_summary: bool

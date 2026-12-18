@@ -15,7 +15,7 @@ Kundesystem for vedsalg, med kunder, sesonger, reservasjoner, lager, innbetaling
 | Valg | Betyr |
 |---|---|
 | `notify_service` | Hvor varsler sendes (telefonen din i HA-appen). Tom = ingen varsler. |
-| `default_due_days` | Dager etter levering før betaling forfaller, når det ikke er satt egen frist eller avtale. |
+| `default_due_days` | Dager etter levering før betaling forfaller, når det ikke er satt egen frist eller avtale. **0** betyr at betalingen forfaller ved levering/henting. |
 | `reminder_hour` | Klokkeslett for daglige påminnelser. |
 | `repeat_reminder_days` | Hvor ofte et forfalt beløp varsles på nytt. |
 | `morning_summary` | Morgenoppsummering når sesongen er i fasen «Klar for levering». |
