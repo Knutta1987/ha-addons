@@ -48,6 +48,11 @@ templates.env.globals["PHASE_NAMES"] = db.PHASE_NAMES
 templates.env.globals["METHOD_NAMES"] = db.METHOD_NAMES
 templates.env.globals["full_address"] = db.full_address
 templates.env.globals["contact_channels"] = db.contact_channels
+templates.env.globals["social_channels"] = db.social_channels
+templates.env.globals["channel_class"] = db.channel_class
+templates.env.globals["CHANNELS"] = db.CHANNELS
+templates.env.globals["consent_text"] = db.consent_text
+templates.env.globals["CONSENT_HOW"] = db.CONSENT_HOW
 
 
 @app.middleware("http")
@@ -63,8 +68,9 @@ def customer_fields(form, prefix: str = "") -> dict:
     """Kundefeltene fra et skjema. Ny kunde i reservasjonsskjemaet bruker prefikset «new_»."""
     g = lambda k: (form.get(prefix + k) or "").strip()
     return {"name": g("name"), "phone": g("phone"), "email": g("email"), "address": g("address"),
-            "postcode": g("postcode"), "city": g("city"), "via_messenger": bool(g("via_messenger")),
-            "via_finn": bool(g("via_finn"))}
+            "postcode": g("postcode"), "city": g("city"),
+            "via": {col: bool(g(col)) for col, _, _ in db.CHANNELS}, "consent": bool(g("consent")), "consent_how": g("consent_how"),
+            "consent_date": g("consent_date")}
 
 
 def base(request: Request) -> str:
@@ -164,6 +170,7 @@ async def reservation_new_form(request: Request, kunde: int | None = None):
 @app.post("/reservasjoner/ny")
 async def reservation_new(request: Request):
     form = await request.form()
+    via = {col: bool(form.get(col)) for col, _, _ in db.CHANNELS}
     with db.connect() as conn:
         cid = to_int(form.get("customer_id"))
         if not cid:
@@ -171,8 +178,11 @@ async def reservation_new(request: Request):
             if not f["name"]:
                 return go(request, "/reservasjoner/ny", "Velg en kunde eller skriv inn navn")
             cid = db.add_customer(conn, f["name"], f["phone"], f["email"], f["address"], postcode=f["postcode"],
-                                  city=f["city"], via_messenger=f["via_messenger"], via_finn=f["via_finn"])
+                                  city=f["city"], via=via,
+                                  consent=f["consent"], consent_how=f["consent_how"], consent_date=f["consent_date"])
             db.add_log(conn, "Kunde opprettet", customer_id=cid)
+        else:
+            db.add_channels(conn, cid, via)
         season_id = to_int(form.get("season_id"))
         lines = []
         for p in conn.execute("SELECT id, price FROM products").fetchall():
@@ -212,7 +222,7 @@ async def reservation_detail(request: Request, rid: int):
         ext_name = db.external_name(conn)
         sent_msgs = db.messages_for(conn, reservation_id=rid)
         sms = {}
-        if (r["phone"] or r["via_messenger"] or r["via_finn"]) and not r["anonymized"]:
+        if db.can_message(r) and not r["anonymized"]:
             for key, label in db.TEMPLATE_LABELS.items():
                 if key == "sms_aapen":
                     continue
@@ -222,6 +232,7 @@ async def reservation_detail(request: Request, rid: int):
                     continue
                 text = db.fill_template(conn, key, rid, opts)
                 sms[label] = {"link": db.sms_link(r["phone"], text) if r["phone"] else "", "text": text, "kind": key,
+                              "mail": db.mail_link(r["email"], key, text, r["season_name"]),
                               "sent": db.last_sent(conn, r["customer_id"], key, reservation_id=rid)}
     return render(request, "reservation.html", r=r, money=money, ds=ds, lines=lines, payments=payments,
                   installments=installments, logrows=logrows, stats=stats, sms=sms, products=products,
@@ -451,7 +462,8 @@ async def customers_search(q: str = ""):
         for c in db.search_customers(conn, q):
             s = db.customer_stats(conn, c["id"])
             out.append({"id": c["id"], "name": c["name"], "phone": c["phone"], "address": db.full_address(c),
-                        "total": s["total"], "cancelled": s["cancelled"], "warn": s["warn"], "balance": s["balance"]})
+                        "total": s["total"], "cancelled": s["cancelled"], "warn": s["warn"], "balance": s["balance"],
+                        "via": [col for col, _, _ in db.CHANNELS if c[col]]})
     return JSONResponse(out)
 
 
@@ -469,7 +481,8 @@ async def customer_new(request: Request):
     with db.connect() as conn:
         cid = db.add_customer(conn, f["name"], f["phone"], f["email"], f["address"], form.get("notes", ""),
                               no_messages=bool(form.get("no_messages")), postcode=f["postcode"], city=f["city"],
-                              via_messenger=f["via_messenger"], via_finn=f["via_finn"])
+                              via=f["via"],
+                              consent=f["consent"], consent_how=f["consent_how"], consent_date=f["consent_date"])
         db.add_log(conn, "Kunde opprettet", customer_id=cid)
     return go(request, f"/kunder/{cid}", "Kunde lagret")
 
@@ -492,10 +505,11 @@ async def customer_detail(request: Request, cid: int):
             res.append(d)
         logrows = conn.execute("SELECT * FROM log WHERE customer_id=? AND reservation_id IS NULL ORDER BY id DESC", (cid,)).fetchall()
         sms_open = None
-        if (c["phone"] or c["via_messenger"] or c["via_finn"]) and not c["no_messages"] and not c["anonymized"]:
+        if db.can_message(c) and not c["no_messages"] and not c["anonymized"]:
             season = db.current_season(conn)
             body = db.open_message(conn, c["name"], season["name"])
             sms_open = {"link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body, "season": season,
+                        "mail": db.mail_link(c["email"], "sms_aapen", body, season["name"]),
                         "sent": db.last_sent(conn, cid, "sms_aapen", season_id=season["id"])}
     with db.connect() as conn:
         bags = db.bags_out_list(conn, customer_id=cid)
@@ -520,7 +534,8 @@ async def customer_edit(request: Request, cid: int):
     with db.connect() as conn:
         db.update_customer(conn, cid, f["name"], f["phone"], f["email"], f["address"], f["postcode"], f["city"],
                            form.get("notes", ""), no_messages=bool(form.get("no_messages")),
-                           via_messenger=f["via_messenger"], via_finn=f["via_finn"])
+                           via=f["via"],
+                           consent=f["consent"], consent_how=f["consent_how"], consent_date=f["consent_date"])
         db.add_log(conn, "Kundeopplysninger endret", customer_id=cid)
     return go(request, f"/kunder/{cid}", "Kunde oppdatert")
 
@@ -689,7 +704,7 @@ async def settings_page(request: Request):
         seasons_ = db.seasons(conn)
         season = db.current_season(conn)
         recipients = conn.execute(
-            """SELECT COUNT(*) FROM customers c WHERE anonymized=0 AND no_messages=0 AND (phone != '' OR via_messenger=1 OR via_finn=1)
+            """SELECT COUNT(*) FROM customers c WHERE anonymized=0 AND no_messages=0 AND (phone != '' OR email != '' OR via_messenger=1 OR via_finn=1)
                AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.customer_id=c.id AND r.season_id=? AND r.status!='avbestilt')""",
             (season["id"],)).fetchone()[0]
     with db.connect() as conn:
@@ -779,12 +794,12 @@ async def message_log_undo(request: Request, mid: int, tilbake: str = Form("/"))
 
 
 @app.get("/utsending", response_class=HTMLResponse)
-async def send_round(request: Request):
+async def send_round(request: Request, bare_ja: int = 0):
     """Liste over kunder som kan få «reservasjon åpen»-SMS, én og én."""
     with db.connect() as conn:
         season = db.current_season(conn)
         rows = conn.execute(
-            """SELECT * FROM customers c WHERE anonymized=0 AND no_messages=0 AND (phone != '' OR via_messenger=1 OR via_finn=1)
+            """SELECT * FROM customers c WHERE anonymized=0 AND no_messages=0 AND (phone != '' OR email != '' OR via_messenger=1 OR via_finn=1)
                AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.customer_id=c.id AND r.season_id=? AND r.status!='avbestilt')
                ORDER BY name""",
             (season["id"],)).fetchall()
@@ -792,6 +807,11 @@ async def send_round(request: Request):
         for c in rows:
             body = db.open_message(conn, c["name"], season["name"])
             items.append({"c": c, "link": db.sms_link(c["phone"], body) if c["phone"] else "", "text": body,
+                          "mail": db.mail_link(c["email"], "sms_aapen", body, season["name"]),
                           "sent": db.last_sent(conn, c["id"], "sms_aapen", season_id=season["id"])})
-    items.sort(key=lambda it: (it["sent"] is not None, it["c"]["name"]))
-    return render(request, "send_round.html", items=items, season=season, unsent=sum(1 for it in items if not it["sent"]))
+    with_consent = sum(1 for it in items if it["c"]["season_consent"])
+    if bare_ja:
+        items = [it for it in items if it["c"]["season_consent"]]
+    items.sort(key=lambda it: (it["sent"] is not None, not it["c"]["season_consent"], it["c"]["name"]))
+    return render(request, "send_round.html", items=items, season=season, unsent=sum(1 for it in items if not it["sent"]),
+                  bare_ja=bool(bare_ja), with_consent=with_consent)

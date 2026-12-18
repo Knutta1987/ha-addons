@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge, pay_badge %}
-{% from "_customer_fields.html" import channel_badges %}
+{% from "_customer_fields.html" import channel_badges, channel_line with context %}
 {% from "_icons.html" import icon %}
 {% from "_messages.html" import message, sent_list with context %}
 {% block content %}
@@ -9,7 +9,7 @@
     <h1>{{ c.name }}</h1>
     {% if c.email %}<div class="small">{{ c.email }}</div>{% endif %}
     {% if full_address(c) %}<div class="small">{{ full_address(c) }}</div>{% endif %}
-    {% if contact_channels(c) %}<div>{{ channel_badges(c) }}</div>{% endif %}
+    {% if not c.anonymized %}{{ channel_line(c, base, c.id) }}{% endif %}
   </div>
   {% if not c.anonymized %}<a class="btn tiny" href="{{ base }}/kunder/{{ c.id }}/endre">{{ icon("endre") }} Endre</a>{% endif %}
 </div>
@@ -23,13 +23,19 @@
 {% if missing %}<a class="addmissing" href="{{ base }}/kunder/{{ c.id }}/endre">＋ Legg til {{ missing|join(", ") }}</a>{% endif %}
 {% endif %}
 
-{% if c.phone and not c.anonymized %}
+{% if (c.phone or c.email) and not c.anonymized %}
 <section class="card contact">
+  {% if c.phone %}
   <div class="row"><span class="phone-num">{{ c.phone }}</span><button type="button" class="btn ghost tiny" data-copy="{{ c.phone }}">Kopier nummer</button></div>
   <div class="grid2">
     <a class="btn" href="tel:{{ tel }}" target="_blank" rel="noopener" data-ext>{{ icon("ring") }} Ring</a>
     <a class="btn" href="sms:{{ tel }}" target="_blank" rel="noopener" data-ext>{{ icon("melding") }} SMS</a>
   </div>
+  {% endif %}
+  {% if c.email %}
+  <div class="row"><span class="phone-num small">{{ c.email }}</span><button type="button" class="btn ghost tiny" data-copy="{{ c.email }}">Kopier e-post</button></div>
+  <a class="btn {% if c.phone %}ghost{% endif %} full" href="mailto:{{ c.email }}" target="_blank" rel="noopener" data-ext>{{ icon("epost") }} E-post</a>
+  {% endif %}
 </section>
 {% endif %}
 
@@ -40,7 +46,9 @@
 {% if bags %}<div class="alert">Notsekker ute hos kunden: {% for b in bags %}<a href="{{ base }}/reservasjoner/{{ b.id }}">{{ b.out }} ({{ b.season_name }})</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
 {% if stats.warn %}<div class="alert">Denne kunden har avbestilt {{ stats.cancelled }} av {{ stats.total }} bestillinger. Vurder forskudd.</div>{% endif %}
 {% if c.notes %}<p class="note">{{ c.notes }}</p>{% endif %}
-{% if c.no_messages %}<p class="badge">Ønsker ikke meldinger</p>{% endif %}
+{% if c.no_messages %}<p class="badge">Ønsker ikke meldinger</p>
+{% elif c.season_consent %}<p class="badge pay-betalt">Ja til beskjed om ny sesong · {{ consent_text(c) }}</p>
+{% elif not c.anonymized %}<p class="small">Ikke registrert ja til beskjed om ny sesong. <a href="{{ base }}/kunder/{{ c.id }}/endre">Registrer</a></p>{% endif %}
 
 {% if not c.anonymized %}<a class="btn primary full" href="{{ base }}/reservasjoner/ny?kunde={{ c.id }}">＋ Ny reservasjon for {{ c.name.split()[0] }}</a>{% endif %}
 
@@ -57,8 +65,9 @@
 
 {% if sms_open %}
 <h2>Melding</h2>
-{{ message("Send «reservasjon åpen» " ~ sms_open.season.name if sms_open.link else "reservasjon åpen " ~ sms_open.season.name, sms_open.link, sms_open.text, "sms_aapen", c.id, "/kunder/" ~ c.id, season_id=sms_open.season.id, sent=sms_open.sent) }}
-{% if not sms_open.link %}<p class="small">Kunden har ikke telefonnummer. Lim inn teksten i {{ contact_channels(c)|join(" eller ") }}.</p>{% endif %}
+{{ message("Send «reservasjon åpen» " ~ sms_open.season.name if (sms_open.link or sms_open.mail) else "reservasjon åpen " ~ sms_open.season.name, sms_open.link, sms_open.text, "sms_aapen", c.id, "/kunder/" ~ c.id, season_id=sms_open.season.id, sent=sms_open.sent, mail=sms_open.mail) }}
+{% if not c.season_consent %}<p class="small">Kunden har ikke registrert ja til slike meldinger.</p>{% endif %}
+{% if not sms_open.link and not sms_open.mail %}<p class="small">Kunden har ikke telefonnummer eller e-post. Lim inn teksten i {{ social_channels(c)|join(" eller ") or "meldingen" }}.</p>{% endif %}
 {% endif %}
 
 <h2>Personvern</h2>
@@ -69,7 +78,7 @@
   <details>
     <summary class="danger-text">Slett / anonymiser kunden</summary>
     <form method="post" action="{{ base }}/kunder/{{ c.id }}/anonymiser" class="stack">
-      <p class="small">Navn, telefon, e-post, adresse, postnummer, poststed, Messenger/Finn-merket og notater slettes. Beløp og datoer beholdes uten navn for regnskapet. Kan ikke angres.</p>
+      <p class="small">Navn, telefon, e-post, adresse, postnummer, poststed, hvordan kunden tok kontakt, ja til beskjed om ny sesong og notater slettes. Beløp og datoer beholdes uten navn for regnskapet. Kan ikke angres.</p>
       <input name="bekreft" placeholder="Skriv SLETT for å bekrefte" autocomplete="off">
       <button class="btn danger">Anonymiser kunden</button>
     </form>

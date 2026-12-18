@@ -1,5 +1,5 @@
 name: Vedsalg
-version: "0.5.0"
+version: "0.6.0"
 slug: firewood_sales
 description: Kundesystem for vedsalg – kunder, sesonger, reservasjoner, lager, innbetalinger og varsler.
 arch:
@@ -14,13 +14,13 @@ panel_icon: mdi:axe
 panel_title: Vedsalg
 panel_admin: true
 homeassistant_api: true
+hassio_api: true
 options:
   notify_service: ""
   default_due_days: 14
   reminder_hour: 9
   repeat_reminder_days: 7
   morning_summary: true
-  neutral_notifications: false
   inactive_years: 3
   demo_data: true
 schema:
@@ -29,6 +29,5 @@ schema:
   reminder_hour: int(0,23)
   repeat_reminder_days: int(1,60)
   morning_summary: bool
-  neutral_notifications: bool
   inactive_years: int(1,10)
   demo_data: bool

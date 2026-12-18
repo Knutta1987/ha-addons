@@ -16,7 +16,7 @@
   {% endif %}
 </section>
 
-<h2>SMS-maler</h2>
+<h2>Meldingsmaler (SMS og e-post)</h2>
 <form method="post" action="{{ base }}/innstillinger/maler" class="card stack">
   <label>Avsender / signatur ({avsender})<input name="avsender" value="{{ avsender }}" placeholder="F.eks. «Mvh Navn, Gårdsnavn»"></label>
   <label>Navn på eksternt lager<input name="external_name" value="{{ ext_name }}" placeholder="Eksternt lager"></label>
@@ -31,7 +31,7 @@
 
 <h2>Utsending</h2>
 <section class="card">
-  <p>{{ recipients }} kunder kan få «reservasjon åpen» for {{ season.name }} (har telefon, ikke reservert ennå, ikke reservert seg mot meldinger).</p>
+  <p>{{ recipients }} kunder kan få «reservasjon åpen» for {{ season.name }} (har telefon eller e-post, ikke reservert ennå, ikke reservert seg mot meldinger).</p>
   <a class="btn full" href="{{ base }}/utsending">Start send-runde</a>
 </section>
 
@@ -50,5 +50,5 @@
   <button class="btn danger">Slett testdata</button>
 </form>
 {% endif %}
-<p class="small center">Vedsalg v0.5.0</p>
+<p class="small center">Vedsalg v0.6.0</p>
 {% endblock %}

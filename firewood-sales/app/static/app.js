@@ -49,6 +49,10 @@
         warn.textContent = c.cancelled + " av " + c.total + " tidligere bestillinger avbestilt";
         warn.classList.remove("hidden");
       } else { warn.classList.add("hidden"); }
+      // Vis hvordan kunden har tatt kontakt før (krysset kan legges til, ikke fjernes her)
+      form.querySelectorAll(".via-grid input[type=checkbox]").forEach(function (cb) {
+        cb.checked = (c.via || []).indexOf(cb.name) !== -1;
+      });
       picked.classList.remove("hidden");
       block.classList.add("hidden");
       results.innerHTML = "";

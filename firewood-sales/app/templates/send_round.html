@@ -4,15 +4,17 @@
 {% from "_messages.html" import message with context %}
 {% block content %}
 <h1>Send-runde · {{ season.name }}</h1>
-<p class="small">Trykk på en kunde: Meldinger åpnes med ferdig tekst til én mottaker. Kunder uten telefon (Messenger eller Finn) får bare «Kopier». Send, gå tilbake hit og ta neste. Sendte havner nederst med «✓ Sendt».</p>
+<p class="small">Send SMS eller e-post med ferdig tekst til én mottaker om gangen. Kunder uten telefon og e-post (Messenger eller Finn) får bare «Kopier». Send, gå tilbake hit og ta neste. Sendte havner nederst med «✓ Sendt».</p>
+<p class="small">Kunder som har sagt ja til beskjed om ny sesong, står først med merket «Ja». {{ with_consent }} har registrert ja.
+  {% if bare_ja %}<a href="{{ base }}/utsending">Vis alle</a>{% else %}<a href="{{ base }}/utsending?bare_ja=1">Vis bare de som har sagt ja</a>{% endif %}</p>
 <p><strong>{{ unsent }}</strong> igjen av {{ items|length }}.</p>
 {% for it in items %}
 <div class="card sendrow {% if it.sent %}sent{% endif %}">
-  <div class="row"><a href="{{ base }}/kunder/{{ it.c.id }}"><strong>{{ it.c.name }}</strong></a><span>{{ channel_badges(it.c) }}</span></div>
+  <div class="row"><a href="{{ base }}/kunder/{{ it.c.id }}"><strong>{{ it.c.name }}</strong></a><span>{% if it.c.season_consent %}<span class="badge pay-betalt" title="{{ consent_text(it.c) }}">Ja</span> {% endif %}{{ channel_badges(it.c) }}</span></div>
   {% if it.c.phone %}
   <div class="row"><span class="phone-num">{{ it.c.phone }}</span><button type="button" class="btn ghost tiny" data-copy="{{ it.c.phone }}">Kopier nummer</button></div>
   {% endif %}
-  {{ message("Send SMS", it.link, it.text, "sms_aapen", it.c.id, "/utsending", season_id=season.id, sent=it.sent) }}
+  {{ message("Send SMS", it.link, it.text, "sms_aapen", it.c.id, "/utsending", season_id=season.id, sent=it.sent, mail=it.mail) }}
 </div>
 {% else %}<p class="empty">Ingen å sende til – alle har reservert eller reservert seg mot meldinger.</p>{% endfor %}
 {% endblock %}

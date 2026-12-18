@@ -1,5 +1,11 @@
 # Endringer
 
+## 0.6.0
+- Ja til beskjed om ny sesong: avkryssing på kunden med dato og måte (muntlig, SMS, e-post, Messenger, Finn, annet). Vises på kundekortet, i innsyn og i send-runden, som kan vise bare kunder som har sagt ja. Endringer logges. «Ønsker ikke meldinger» og anonymisering fjerner ja-et.
+- Varslene inneholder ikke lenger navn, beløp, telefonnummer eller meldingstekst, og har ingen knapper. Flere forfall samles i ett varsel, og et trykk på varselet åpner Vedsalg. Valget `neutral_notifications` er fjernet, fordi alle varsler nå er nøytrale.
+- «E-post»-knapp ved meldingene når kunden har e-postadresse: åpner e-postprogrammet med emne og ferdig tekst. Kundekortet har også en E-post-knapp. Kunder med bare e-post er med i send-runden. Sendte e-poster merkes som sendt (e-post).
+- Hvordan kunden tok kontakt: SMS, Telefon, E-post, Messenger og Finn (før bare Messenger og Finn). Kan krysses av direkte i «Ny reservasjon», også for kunder som finnes fra før, og vises øverst på hver reservasjon og på kundekortet som «Tok kontakt via».
+
 ## 0.5.0
 - Sendte meldinger: trykk på «Send» eller «Kopier» merker meldingen som sendt («✓ Sendt dato», med «Angre»). Merket lagres i appen og vises på alle enheter. Kundekort og reservasjon har listen «Sendte meldinger». Send-runden viser hvor mange som er igjen, og legger sendte nederst. Med i innsyn, og slettes ved anonymisering og sletting.
 - Lager-siden viser beholdningen som en oversiktlig tabell. Knappene −1, +1 og Sett ligger bak «Juster beholdning», og siden blir værende i justering til du trykker «Ferdig».

@@ -252,3 +252,13 @@ details[open] > summary { margin-bottom: 8px; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font: inherit; font-size: .82rem; cursor: pointer; }
 .sentlist .row { align-items: center; gap: 8px; }
 .muted-text { color: var(--muted); }
+
+/* 0.6.0: ja til beskjed om ny sesong */
+.consent { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+.consent .postrow { grid-template-columns: 1fr 1fr; }
+.consent select { width: 100%; }
+.via-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); gap: 0 8px; }
+.via-line { margin-top: 6px; font-size: .95em; }
+.badge.via-sms { border: 1px solid #5fb26f; color: #a6e3b0; }
+.badge.via-telefon { border: 1px solid #c9a03f; color: #f0d08f; }
+.badge.via-epost { border: 1px solid #b07fd6; color: #dcc0f2; }

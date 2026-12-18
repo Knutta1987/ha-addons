@@ -1,5 +1,5 @@
 {# Kundefelt brukt i «Ny kunde», «Endre kunde» og ny kunde inne i «Ny reservasjon» (prefix «new_»). #}
-{% macro customer_fields(c=None, prefix="", require_name=True) -%}
+{% macro customer_fields(c=None, prefix="", require_name=True, show_via=True) -%}
 <label>Navn<input name="{{ prefix }}name" {% if require_name %}required{% endif %} autocomplete="off" value="{{ c.name if c else '' }}"></label>
 <label>Telefon<input name="{{ prefix }}phone" inputmode="tel" autocomplete="off" value="{{ c.phone if c else '' }}"></label>
 <label>E-post<input name="{{ prefix }}email" inputmode="email" autocomplete="off" value="{{ c.email if c else '' }}"></label>
@@ -8,11 +8,29 @@
   <label>Postnummer<input name="{{ prefix }}postcode" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" title="Fire siffer, f.eks. 0150" autocomplete="off" value="{{ c.postcode if c else '' }}"></label>
   <label>Poststed<input name="{{ prefix }}city" autocomplete="off" value="{{ c.city if c else '' }}"></label>
 </div>
-<div class="small">Tok kontakt via</div>
-<label class="check"><input type="checkbox" name="{{ prefix }}via_messenger" value="1" {% if c and c.via_messenger %}checked{% endif %}> Messenger</label>
-<label class="check"><input type="checkbox" name="{{ prefix }}via_finn" value="1" {% if c and c.via_finn %}checked{% endif %}> Finn</label>
+{% if show_via %}{{ via_fields(c, prefix) }}{% endif %}
+<div class="consent">
+  <label class="check"><input type="checkbox" name="{{ prefix }}consent" value="1" {% if c and c.season_consent %}checked{% endif %}> Ja til beskjed når ny sesong åpner</label>
+  <div class="postrow">
+    <label>Hvordan<select name="{{ prefix }}consent_how">{% for h in CONSENT_HOW %}<option value="{{ h }}" {% if c and c.season_consent_how == h %}selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
+    <label>Dato<input type="date" name="{{ prefix }}consent_date" value="{{ c.season_consent_date if c and c.season_consent else '' }}"></label>
+  </div>
+  <p class="small">Kryss av når kunden har sagt ja. Tom dato blir dagens dato. Gjelder ikke kunder som ønsker ikke meldinger.</p>
+</div>
+{%- endmacro %}
+
+{% macro via_fields(c=None, prefix="", title="Tok kontakt via") -%}
+<div class="small">{{ title }}</div>
+<div class="via-grid">
+{% for col, label, cls in CHANNELS %}<label class="check"><input type="checkbox" name="{{ prefix }}{{ col }}" value="1" {% if c and c[col] %}checked{% endif %}> {{ label }}</label>
+{% endfor %}</div>
 {%- endmacro %}
 
 {% macro channel_badges(c) -%}
-{% for ch in contact_channels(c) %}<span class="badge via-{{ ch|lower }}">{{ ch }}</span> {% endfor %}
+{% for ch in contact_channels(c) %}<span class="badge via-{{ channel_class(ch) }}">{{ ch }}</span> {% endfor %}
+{%- endmacro %}
+
+{% macro channel_line(c, base="", edit_id=None) -%}
+<div class="via-line">Tok kontakt via:
+{% if contact_channels(c) %}{{ channel_badges(c) }}{% else %}<span class="muted-text">ikke registrert</span>{% if edit_id %} · <a href="{{ base }}/kunder/{{ edit_id }}/endre">Registrer</a>{% endif %}{% endif %}</div>
 {%- endmacro %}

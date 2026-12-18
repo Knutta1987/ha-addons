@@ -22,6 +22,7 @@
   Postnummer og poststed: {{ [c.postcode, c.city]|select|join(' ') or '–' }}<br>
   Tok kontakt via: {{ contact_channels(c)|join(', ') or '–' }}<br>
   Ønsker ikke meldinger: {{ 'Ja' if c.no_messages else 'Nei' }}<br>
+  Ja til beskjed om ny sesong: {% if c.season_consent %}Ja ({{ consent_text(c) }}){% else %}Nei{% endif %}<br>
   Registrert: {{ c.created | dato }}</p>
   {% if c.notes %}<p>Notat: {{ c.notes }}</p>{% endif %}
   {% if c.sendte_meldinger %}<p>Meldinger sendt til deg:<br>{% for m in c.sendte_meldinger %}{{ m.tidspunkt[:10] | dato }} – {{ m.melding }}<br>{% endfor %}</p>{% endif %}
@@ -44,6 +45,6 @@
   {% else %}<p>Ingen bestillinger.</p>{% endfor %}
 
   <h3>Hvorfor og hvor lenge</h3>
-  <p>Opplysningene brukes til å håndtere bestilling, levering og betaling{% if not c.no_messages %}, og til å gi beskjed når en ny sesong åpner for reservasjon{% endif %}. De lagres lokalt og deles ikke med andre. Du kan be om retting eller sletting når som helst.</p>
+  <p>Opplysningene brukes til å håndtere bestilling, levering og betaling{% if c.season_consent and not c.no_messages %}, og til å gi beskjed når en ny sesong åpner for reservasjon{% endif %}. De lagres lokalt og deles ikke med andre. Du kan be om retting eller sletting når som helst.</p>
 </article>
 {% endblock %}

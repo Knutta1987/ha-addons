@@ -93,8 +93,14 @@ CREATE TABLE IF NOT EXISTS customers (
   city TEXT DEFAULT '',
   via_messenger INTEGER NOT NULL DEFAULT 0,
   via_finn INTEGER NOT NULL DEFAULT 0,
+  via_sms INTEGER NOT NULL DEFAULT 0,
+  via_telefon INTEGER NOT NULL DEFAULT 0,
+  via_epost INTEGER NOT NULL DEFAULT 0,
   notes TEXT DEFAULT '',
   no_messages INTEGER NOT NULL DEFAULT 0,
+  season_consent INTEGER NOT NULL DEFAULT 0,
+  season_consent_date TEXT DEFAULT '',
+  season_consent_how TEXT DEFAULT '',
   anonymized INTEGER NOT NULL DEFAULT 0,
   is_demo INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL
@@ -217,6 +223,14 @@ def init_db(demo: bool = True) -> None:
                                 ("payments", "external_amount", "INTEGER NOT NULL DEFAULT 0")):
             if col not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+        # 0.6.0: ja til beskjed om ny sesong (samtykke) med dato og måte
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(customers)")}
+        # 0.6.0: også SMS, telefon og e-post som måte kunden tok kontakt på
+        for col, ddl in (("season_consent", "INTEGER NOT NULL DEFAULT 0"), ("season_consent_date", "TEXT DEFAULT ''"),
+                         ("season_consent_how", "TEXT DEFAULT ''"), ("via_sms", "INTEGER NOT NULL DEFAULT 0"),
+                         ("via_telefon", "INTEGER NOT NULL DEFAULT 0"), ("via_epost", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE customers ADD COLUMN {col} {ddl}")
         conn.execute("""UPDATE reservation_lines SET stock_season_id =
                           (SELECT season_id FROM reservations r WHERE r.id = reservation_lines.reservation_id)
                         WHERE stock_season_id IS NULL AND external = 0""")
@@ -260,13 +274,35 @@ def full_address(c) -> str:
     return ", ".join(x for x in ((c["address"] or "").strip(), place) if x)
 
 
+# Hvordan kunden tok kontakt: (kolonne, navn, css-klasse)
+CHANNELS = (("via_sms", "SMS", "sms"), ("via_telefon", "Telefon", "telefon"), ("via_epost", "E-post", "epost"),
+            ("via_messenger", "Messenger", "messenger"), ("via_finn", "Finn", "finn"))
+
+
 def contact_channels(c) -> list:
-    out = []
-    if c["via_messenger"]:
-        out.append("Messenger")
-    if c["via_finn"]:
-        out.append("Finn")
-    return out
+    keys = c.keys() if hasattr(c, "keys") else c
+    return [label for col, label, _ in CHANNELS if col in keys and c[col]]
+
+
+def channel_class(label: str) -> str:
+    return next((cls for _, lab, cls in CHANNELS if lab == label), "")
+
+
+def social_channels(c) -> list:
+    """Kanaler der teksten må limes inn for hånd (ikke SMS eller e-post fra appen)."""
+    return [label for label in contact_channels(c) if label in ("Messenger", "Finn")]
+
+
+def clean_via(via) -> dict:
+    via = via or {}
+    return {col: int(bool(via.get(col))) for col, _, _ in CHANNELS}
+
+
+def add_channels(conn, customer_id, via):
+    """Legg til kanaler på kunden (fjerner ingen)."""
+    for col, label, _ in CHANNELS:
+        if (via or {}).get(col):
+            conn.execute(f"UPDATE customers SET {col}=1 WHERE id=?", (customer_id,))
 
 
 def seed_products(conn):
@@ -305,7 +341,7 @@ def seed_demo(conn):
     c1 = add_customer(conn, "Ola Testmann", TEST_PHONES[0], "ola@example.invalid", "Testveien 1", "Testkunde", demo=True,
                       postcode="0000", city="Testby")
     c2 = add_customer(conn, "Kari Prøvesen", TEST_PHONES[1], "", "Prøvegata 2", "Testkunde – betaler i avdrag", demo=True,
-                      postcode="0000", city="Testby", via_finn=True)
+                      postcode="0000", city="Testby", via={"via_finn": True})
     t = today()
     # Ola: levert, ikke betalt, forfalt
     r1 = add_reservation(conn, c1, sid, [(prods[2]["id"], 2, prods[2]["price"])], "levering", 300, "Testreservasjon")
@@ -349,7 +385,6 @@ def load_options() -> dict:
         "reminder_hour": 9,
         "repeat_reminder_days": 7,
         "morning_summary": True,
-        "neutral_notifications": False,
         "inactive_years": 3,
         "demo_data": True,
     }
@@ -436,25 +471,62 @@ def normalize_phone(phone: str) -> str:
     return digits
 
 
+CONSENT_HOW = ("muntlig", "SMS", "e-post", "Messenger", "Finn", "annet")
+
+
+def clean_consent(consent, how="", when="", no_messages=False):
+    """Ja til beskjed om ny sesong. Uten ja (eller med «ønsker ikke meldinger») lagres ingenting."""
+    if not consent or no_messages:
+        return 0, "", ""
+    how = how if how in CONSENT_HOW else "muntlig"
+    d = parse_date(when)
+    return 1, (d or today()).isoformat(), how
+
+
+def consent_text(c) -> str:
+    """F.eks. «muntlig 18.12.2026». Tom tekst når kunden ikke har sagt ja."""
+    if not c["season_consent"]:
+        return ""
+    return " ".join(x for x in (c["season_consent_how"], fmt_date(c["season_consent_date"])) if x)
+
+
 def add_customer(conn, name, phone="", email="", address="", notes="", demo=False, no_messages=False,
-                 postcode="", city="", via_messenger=False, via_finn=False):
+                 postcode="", city="", via=None, consent=False, consent_how="", consent_date=""):
+    sc, sc_date, sc_how = clean_consent(consent, consent_how, consent_date, no_messages)
+    v = clean_via(via)
     cur = conn.execute(
-        """INSERT INTO customers(name, phone, email, address, postcode, city, via_messenger, via_finn,
-                                 notes, is_demo, no_messages, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        """INSERT INTO customers(name, phone, email, address, postcode, city, via_sms, via_telefon, via_epost,
+                                 via_messenger, via_finn, notes, is_demo, no_messages,
+                                 season_consent, season_consent_date, season_consent_how, created)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (name.strip(), phone.strip(), email.strip(), address.strip(), clean_postcode(postcode), city.strip(),
-         int(bool(via_messenger)), int(bool(via_finn)), notes.strip(), int(demo), int(no_messages), now_str()),
+         v["via_sms"], v["via_telefon"], v["via_epost"], v["via_messenger"], v["via_finn"],
+         notes.strip(), int(demo), int(no_messages), sc, sc_date, sc_how, now_str()),
     )
+    if sc:
+        add_log(conn, f"Ja til beskjed om ny sesong ({sc_how}, {fmt_date(sc_date)})", customer_id=cur.lastrowid)
     return cur.lastrowid
 
 
 def update_customer(conn, cid, name, phone="", email="", address="", postcode="", city="", notes="",
-                    no_messages=False, via_messenger=False, via_finn=False):
+                    no_messages=False, via=None, consent=False, consent_how="", consent_date=""):
+    old = conn.execute("SELECT season_consent, season_consent_date, season_consent_how FROM customers WHERE id=?", (cid,)).fetchone()
+    sc, sc_date, sc_how = clean_consent(consent, consent_how, consent_date, no_messages)
+    v = clean_via(via)
     conn.execute(
         """UPDATE customers SET name=?, phone=?, email=?, address=?, postcode=?, city=?, notes=?, no_messages=?,
-                                via_messenger=?, via_finn=? WHERE id=?""",
+                                via_sms=?, via_telefon=?, via_epost=?, via_messenger=?, via_finn=?,
+                                season_consent=?, season_consent_date=?, season_consent_how=?
+           WHERE id=?""",
         (name.strip(), phone.strip(), email.strip(), address.strip(), clean_postcode(postcode), city.strip(),
-         notes.strip(), int(bool(no_messages)), int(bool(via_messenger)), int(bool(via_finn)), cid),
+         notes.strip(), int(bool(no_messages)), v["via_sms"], v["via_telefon"], v["via_epost"], v["via_messenger"],
+         v["via_finn"], sc, sc_date, sc_how, cid),
     )
+    if old is not None:
+        if sc and (not old["season_consent"] or old["season_consent_date"] != sc_date or old["season_consent_how"] != sc_how):
+            add_log(conn, f"Ja til beskjed om ny sesong ({sc_how}, {fmt_date(sc_date)})", customer_id=cid)
+        elif not sc and old["season_consent"]:
+            add_log(conn, "Ja til beskjed om ny sesong fjernet", customer_id=cid)
 
 
 def search_customers(conn, q, limit=8):
@@ -507,7 +579,8 @@ def delete_customer(conn, customer_id):
 def anonymize_customer(conn, customer_id):
     conn.execute(
         """UPDATE customers SET name=?, phone='', email='', address='', postcode='', city='', notes='', via_messenger=0, via_finn=0,
-               anonymized=1, no_messages=1
+               via_sms=0, via_telefon=0, via_epost=0,
+               season_consent=0, season_consent_date='', season_consent_how='', anonymized=1, no_messages=1
            WHERE id=?""",
         (f"Slettet kunde #{customer_id}", customer_id),
     )
@@ -696,6 +769,7 @@ def bags_out_list(conn, customer_id=None):
 def get_reservation(conn, rid):
     return conn.execute(
         """SELECT r.*, c.name AS customer_name, c.phone, c.email, c.address, c.postcode, c.city, c.via_messenger, c.via_finn,
+                  c.via_sms, c.via_telefon, c.via_epost,
                   c.no_messages, c.anonymized,
                   s.name AS season_name, s.last_delivery
            FROM reservations r JOIN customers c ON c.id=r.customer_id JOIN seasons s ON s.id=r.season_id
@@ -968,7 +1042,16 @@ def fill_template(conn, key, rid, opts=None):
 
 # ---------------------------------------------------------------- sendte meldinger
 
-MESSAGE_VIA = {"sms": "SMS", "kopiert": "kopiert"}
+MESSAGE_VIA = {"sms": "SMS", "epost": "e-post", "kopiert": "kopiert"}
+
+MAIL_SUBJECTS = {
+    "sms_bekreftelse": "Bekreftelse på reservasjon av ved",
+    "sms_klar": "Veden din er klar",
+    "sms_paaminnelse": "Påminnelse om betaling for ved",
+    "info_henting": "Henting av ved",
+    "info_levering": "Levering av ved",
+    "sms_aapen": "Reservasjon av ved for sesongen {sesong}",
+}
 
 
 def log_message(conn, customer_id, kind, via="sms", reservation_id=None, season_id=None):
@@ -1037,3 +1120,18 @@ def sms_link(phone: str, body: str) -> str:
     from urllib.parse import quote
     num = normalize_phone(phone)
     return f"sms:{num}&body={quote(body)}"
+
+
+def mail_link(email: str, kind: str, body: str, season_name: str = "") -> str:
+    """mailto-lenke med emne og ferdig tekst. Tom når kunden ikke har e-postadresse."""
+    from urllib.parse import quote
+    email = (email or "").strip()
+    if not email or "@" not in email:
+        return ""
+    subject = MAIL_SUBJECTS.get(kind, "Ved").replace("{sesong}", season_name or "")
+    return f"mailto:{quote(email, safe='@.+-_')}?subject={quote(subject)}&body={quote(body)}"
+
+
+def can_message(c) -> bool:
+    """Kunden kan få en melding: har telefon, e-post eller har tatt kontakt via Messenger/Finn."""
+    return bool(c["phone"] or c["email"] or c["via_messenger"] or c["via_finn"])

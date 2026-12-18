@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_customer_fields.html" import customer_fields %}
+{% from "_customer_fields.html" import customer_fields, via_fields %}
 {% block content %}
 <h1>Ny reservasjon</h1>
 <form method="post" action="{{ base }}/reservasjoner/ny" class="stack" id="newres">
@@ -21,10 +21,12 @@
       <div id="results" class="results"></div>
       <details class="newcust" id="newcust">
         <summary>＋ Ny kunde</summary>
-        <div class="stack">{{ customer_fields(None, "new_", require_name=False) }}
+        <div class="stack">{{ customer_fields(None, "new_", require_name=False, show_via=False) }}
         <p class="small">Bare navn må fylles ut.</p></div>
       </details>
     </div>
+    <div class="consent">{{ via_fields(customer, "", "Kunden tok kontakt via") }}
+      <p class="small">Krysset legges til på kunden, så du ser det på bestillingen senere.</p></div>
   </fieldset>
 
   <fieldset class="card">

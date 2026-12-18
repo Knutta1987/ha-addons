@@ -9,11 +9,12 @@ data-log-kind="{{ kind }}" data-log-customer="{{ customer_id }}" data-log-reserv
   <form method="post" action="{{ base }}/meldinger/{{ sent.id }}/angre" class="undo"><input type="hidden" name="tilbake" value="{{ back }}"><button class="linkbtn">Angre</button></form>{% endif %}</div>
 {%- endmacro %}
 
-{% macro message(label, link, text, kind, customer_id, back, reservation_id=None, season_id=None, sent=None, nophone_text="") -%}
+{% macro message(label, link, text, kind, customer_id, back, reservation_id=None, season_id=None, sent=None, nophone_text="", mail="") -%}
 <div class="msg {% if sent %}is-sent{% endif %}" data-msg>
-  {% if link %}
+  {% if link or mail %}
   <div class="copy-row">
-    <a class="btn {% if sent %}ghost{% endif %}" href="{{ link }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "sms") }}>{{ icon("melding") }} {{ label }}</a>
+    {% if link %}<a class="btn {% if sent %}ghost{% endif %}" href="{{ link }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "sms") }}>{{ icon("melding") }} {{ label }}</a>{% endif %}
+    {% if mail %}<a class="btn {% if sent or link %}ghost{% endif %} {% if link %}tiny{% endif %}" href="{{ mail }}" target="_blank" rel="noopener" data-ext {{ log_attrs(kind, customer_id, reservation_id, season_id, "epost") }}>{{ icon("epost") }} {% if link %}E-post{% else %}{{ label }} (e-post){% endif %}</a>{% endif %}
     <button type="button" class="btn ghost tiny" data-copy="{{ text }}" {{ log_attrs(kind, customer_id, reservation_id, season_id, "kopiert") }}>Kopier</button>
   </div>
   {% else %}

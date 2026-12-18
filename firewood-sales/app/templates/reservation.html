@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge, pay_badge %}
-{% from "_customer_fields.html" import channel_badges %}
+{% from "_customer_fields.html" import channel_badges, channel_line with context %}
 {% from "_icons.html" import icon %}
 {% from "_messages.html" import message, sent_list with context %}
 {% block content %}
@@ -8,7 +8,8 @@
   <div>
     <a class="small" href="{{ base }}/kunder/{{ r.customer_id }}">← {{ r.customer_name }}</a>
     <h1>{{ r.season_name }} · {{ 'Levering' if r.delivery_type == 'levering' else 'Henting' }}</h1>
-    <div>{{ status_badge(r.status) }} {% if r.status != 'avbestilt' %}{{ pay_badge(money) }}{% endif %} {{ channel_badges(r) }}</div>
+    <div>{{ status_badge(r.status) }} {% if r.status != 'avbestilt' %}{{ pay_badge(money) }}{% endif %}</div>
+    {{ channel_line(r, base, r.customer_id if not r.anonymized else None) }}
   </div>
 </div>
 
@@ -159,7 +160,7 @@
 {% endif %}
 
 {% if sms %}
-<h2>{{ 'Send SMS' if r.phone else 'Meldinger' }}</h2>
+<h2>{{ 'Send SMS' if r.phone and not r.email else 'Meldinger' }}</h2>
 <section class="stack">
   {% if r.phone %}
   <div class="card contact">
@@ -168,12 +169,14 @@
   </div>
   {% endif %}
   {% for label, item in sms.items() %}
-  {{ message(label, item.link, item.text, item.kind, r.customer_id, "/reservasjoner/" ~ r.id, reservation_id=r.id, sent=item.sent) }}
+  {{ message(label, item.link, item.text, item.kind, r.customer_id, "/reservasjoner/" ~ r.id, reservation_id=r.id, sent=item.sent, mail=item.mail) }}
   {% endfor %}
   {% if r.phone %}
   <p class="small">Åpner ikke SMS-appen seg? Trykk «Kopier nummer», så «Kopier» ved meldingen, og lim inn begge i Meldinger.</p>
+  {% elif r.email %}
+  <p class="small">E-post åpner e-postprogrammet med emne og ferdig tekst.</p>
   {% else %}
-  <p class="small">Kunden har ikke telefonnummer. Kopier teksten og lim den inn i {{ contact_channels(r)|join(" eller ") }}.</p>
+  <p class="small">Kunden har ikke telefonnummer eller e-post. Kopier teksten og lim den inn i {{ social_channels(r)|join(" eller ") or "meldingen" }}.</p>
   {% endif %}
 </section>
 {% endif %}

@@ -1,8 +1,7 @@
-"""Kobling mot Home Assistant via Supervisor: sensorer, varsler og knapper i varsler."""
+"""Kobling mot Home Assistant via Supervisor: sensorer og varsler."""
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 from datetime import date, datetime, timedelta
@@ -15,8 +14,6 @@ log = logging.getLogger("vedsalg.ha")
 
 TOKEN = os.environ.get("SUPERVISOR_TOKEN")
 API = "http://supervisor/core/api"
-WS = "ws://supervisor/core/websocket"
-ACTION_PREFIX = "VEDSALG_"
 
 
 def enabled() -> bool:
@@ -68,8 +65,34 @@ async def push_sensors(session):
 
 
 # ---------------------------------------------------------------- varsler
+#
+# Varslene inneholder aldri navn, beløp, telefonnummer eller meldingstekst, og har ingen knapper.
+# De sier bare at noe trenger oppmerksomhet. Trykk på varselet åpner Oversikt i appen.
 
-async def notify(session, title, message, actions=None, tag=None):
+_PANEL_URL: str | None = None
+
+
+async def panel_url(session) -> str:
+    """Adressen til appen i HA-menyen (/hassio/ingress/<slug>), brukt når man trykker på et varsel."""
+    global _PANEL_URL
+    if _PANEL_URL:
+        return _PANEL_URL
+    slug = ""
+    try:
+        async with session.get("http://supervisor/addons/self/info", headers=_headers(),
+                               timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            if resp.status < 400:
+                slug = ((await resp.json()).get("data") or {}).get("slug") or ""
+    except Exception as exc:  # noqa: BLE001
+        log.info("Fant ikke app-slug via Supervisor (%s)", exc)
+    if not slug:
+        # Supervisor gir containeren vertsnavnet <slug> med bindestrek i stedet for understrek.
+        slug = (os.environ.get("HOSTNAME") or "").replace("-", "_")
+    _PANEL_URL = f"/hassio/ingress/{slug}" if slug else "/"
+    return _PANEL_URL
+
+
+async def notify(session, title, message, tag=None):
     opts = db.load_options()
     service = (opts.get("notify_service") or "").strip()
     if not service:
@@ -77,29 +100,11 @@ async def notify(session, title, message, actions=None, tag=None):
         return None
     if service.startswith("notify."):
         service = service[len("notify."):]
-    data = {}
-    if actions:
-        data["actions"] = actions
+    url = await panel_url(session)
+    data = {"url": url, "clickAction": url, "push": {"thread-id": "vedsalg"}}
     if tag:
         data["tag"] = tag
-    data["push"] = {"thread-id": "vedsalg"}
     return await _post(session, f"/services/notify/{service}", {"title": title, "message": message, "data": data})
-
-
-def _payment_actions(conn, rid):
-    r = db.get_reservation(conn, rid)
-    actions = []
-    if r["phone"] and not r["anonymized"]:
-        body = db.fill_template(conn, "sms_paaminnelse", rid)
-        actions.append({"action": "URI", "title": "Send påminnelse", "uri": db.sms_link(r["phone"], body)})
-    actions += [
-        {"action": f"{ACTION_PREFIX}VIPPS_{rid}", "title": "Betalt Vipps"},
-        {"action": f"{ACTION_PREFIX}KONTANT_{rid}", "title": "Betalt kontant"},
-        {"action": f"{ACTION_PREFIX}BELOP_{rid}", "title": "Annet beløp …", "behavior": "textInput",
-         "textInputButtonTitle": "Registrer", "textInputPlaceholder": "Beløp i kr (Vipps)"},
-        {"action": f"{ACTION_PREFIX}UTSETT_{rid}", "title": "Utsett 14 dager"},
-    ]
-    return actions
 
 
 def _already_sent(conn, rid, kind, within_days=None, on_date=None):
@@ -121,12 +126,16 @@ def _mark_sent(conn, rid, kind):
                  (rid, kind, db.today().isoformat()))
 
 
+def _count_text(n, one, many):
+    return one if n == 1 else f"{n} {many}"
+
+
 async def run_daily_reminders(session):
-    """Kjøres én gang per dag ved valgt time."""
+    """Kjøres én gang per dag ved valgt time. Samler alt i ett varsel per type, uten personopplysninger."""
     opts = db.load_options()
     t = db.today()
-    neutral = opts["neutral_notifications"]
     queued = []
+    tomorrow = overdue = 0
     with db.connect() as conn:
         rows = conn.execute("SELECT id FROM reservations WHERE status != 'avbestilt'").fetchall()
         for row in rows:
@@ -138,115 +147,43 @@ async def run_daily_reminders(session):
             if money["remaining"] <= 0:
                 continue
             ds = db.due_summary(conn, rid, opts)
-            who = db.short_name(r["customer_name"])
             # Forfaller i morgen
             nxt = ds["next"]
             if nxt and nxt["due"] == t + timedelta(days=1) and not _already_sent(conn, rid, f"imorgen_{nxt['due']}"):
-                msg = ("En betaling forfaller i morgen." if neutral
-                       else f"{who}: {db.fmt_kr(nxt['outstanding'])} kr forfaller i morgen ({db.fmt_date(nxt['due'])}).")
-                queued.append(("Vedsalg – forfall i morgen", msg, None, f"vedsalg_{rid}"))
+                tomorrow += 1
                 _mark_sent(conn, rid, f"imorgen_{nxt['due']}")
             # Forfalt
             if ds["overdue"] > 0 and not _already_sent(conn, rid, "forfalt", within_days=int(opts["repeat_reminder_days"])):
-                msg = ("En betaling har forfalt." if neutral
-                       else f"{who}: {db.fmt_kr(ds['overdue'])} kr forfalt {db.fmt_date(ds['oldest_due'])} – betalt?")
-                queued.append(("Vedsalg – forfalt betaling", msg, _payment_actions(conn, rid), f"vedsalg_{rid}"))
+                overdue += 1
                 _mark_sent(conn, rid, "forfalt")
                 db.add_log(conn, f"Forfalt: {db.fmt_kr(ds['overdue'])} kr – varsel sendt", rid, r["customer_id"])
+        if tomorrow:
+            queued.append(("Vedsalg – forfall i morgen",
+                           f"{_count_text(tomorrow, 'En betaling', 'betalinger')} forfaller i morgen. Sjekk Vedsalg.",
+                           "vedsalg_imorgen"))
+        if overdue:
+            queued.append(("Vedsalg – forfalt betaling",
+                           f"{_count_text(overdue, 'En betaling', 'betalinger')} har forfalt. Sjekk innbetaling og oppdater.",
+                           "vedsalg_forfalt"))
 
         season = db.current_season(conn)
         totals = db.totals(conn, opts)
-        # Morgenoppsummering i leveringssesongen
+        # Morgenoppsummering i leveringssesongen (bare antall)
         if opts["morning_summary"] and season["phase"] == "klar" and not _already_sent(conn, None, "oppsummering", on_date=t.isoformat()):
             if totals["to_deliver"] or totals["overdue_count"]:
                 queued.append(("Vedsalg i dag",
-                               f"{totals['to_deliver']} leveranser igjen, {totals['overdue_count']} forfalte betalinger, "
-                               f"{db.fmt_kr(totals['outstanding'])} kr utestående.", None, "vedsalg_oppsummering"))
+                               f"{totals['to_deliver']} leveranser igjen, {totals['overdue_count']} forfalte betalinger.",
+                               "vedsalg_oppsummering"))
             _mark_sent(conn, None, "oppsummering")
         # Siste utlevering nærmer seg
         last = db.parse_date(season["last_delivery"])
         if last and totals["to_deliver"] and t == last - timedelta(days=30) and not _already_sent(conn, None, f"frist_{last}"):
             queued.append(("Vedsalg – frist for utlevering",
                            f"{totals['to_deliver']} reservasjoner er ikke levert. Siste utlevering er {db.fmt_date(last)}.",
-                           None, "vedsalg_frist"))
+                           "vedsalg_frist"))
             _mark_sent(conn, None, f"frist_{last}")
-    for title, msg, actions, tag in queued:
-        await notify(session, title, msg, actions, tag)
-
-
-# ---------------------------------------------------------------- knappetrykk
-
-def handle_action(action: str, reply_text: str | None = None) -> str | None:
-    """Utfør handling fra varsel. Returnerer bekreftelsestekst."""
-    if not action.startswith(ACTION_PREFIX):
-        return None
-    try:
-        kind, rid_s = action[len(ACTION_PREFIX):].rsplit("_", 1)
-        rid = int(rid_s)
-    except ValueError:
-        return None
-    opts = db.load_options()
-    with db.connect() as conn:
-        r = db.get_reservation(conn, rid)
-        if r is None:
-            return None
-        ds = db.due_summary(conn, rid, opts)
-        money = db.reservation_money(conn, rid)
-        amount = ds["overdue"] or money["remaining"]
-        who = db.short_name(r["customer_name"])
-        if kind in ("VIPPS", "KONTANT"):
-            if amount <= 0:
-                return f"{who}: ingenting å registrere."
-            method = "vipps" if kind == "VIPPS" else "kontant"
-            db.add_payment(conn, rid, db.today().isoformat(), amount, method, "Registrert fra varsel")
-            return f"{who}: {db.fmt_kr(amount)} kr registrert ({db.METHOD_NAMES[method]})."
-        if kind == "BELOP":
-            digits = "".join(ch for ch in (reply_text or "") if ch.isdigit())
-            if not digits:
-                return f"{who}: fant ikke noe beløp i «{reply_text}»."
-            db.add_payment(conn, rid, db.today().isoformat(), int(digits), "vipps", "Registrert fra varsel")
-            return f"{who}: {db.fmt_kr(int(digits))} kr registrert (Vipps)."
-        if kind == "UTSETT":
-            until = db.today() + timedelta(days=14)
-            conn.execute("UPDATE reservations SET snooze_until=? WHERE id=?", (until.isoformat(), rid))
-            db.add_log(conn, f"Påminnelser utsatt til {db.fmt_date(until)}", rid, r["customer_id"])
-            return f"{who}: påminnelser utsatt til {db.fmt_date(until)}."
-    return None
-
-
-async def listen_actions(session):
-    """Lytt på knappetrykk i varsler via HA sin websocket."""
-    while True:
-        try:
-            async with session.ws_connect(WS, heartbeat=30) as ws:
-                await ws.receive_json()  # auth_required
-                await ws.send_json({"type": "auth", "access_token": TOKEN})
-                auth = await ws.receive_json()
-                if auth.get("type") != "auth_ok":
-                    log.error("Websocket-innlogging mot HA feilet: %s", auth)
-                    await asyncio.sleep(60)
-                    continue
-                await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": "mobile_app_notification_action"})
-                log.info("Lytter på knappetrykk i varsler")
-                async for msg in ws:
-                    if msg.type != aiohttp.WSMsgType.TEXT:
-                        continue
-                    data = json.loads(msg.data)
-                    if data.get("type") != "event":
-                        continue
-                    ev = data["event"].get("data", {})
-                    action = ev.get("action", "")
-                    if not action.startswith(ACTION_PREFIX):
-                        continue
-                    result = handle_action(action, ev.get("reply_text"))
-                    if result:
-                        await notify(session, "Vedsalg ✓", result)
-                        await push_sensors(session)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            log.warning("Websocket mot HA brutt (%s) – prøver igjen om 30 s", exc)
-        await asyncio.sleep(30)
+    for title, msg, tag in queued:
+        await notify(session, title, msg, tag)
 
 
 async def scheduler(session):
@@ -272,7 +209,7 @@ async def start_background():
         log.info("Ingen SUPERVISOR_TOKEN – kjører uten HA-kobling")
         return []
     session = aiohttp.ClientSession()
-    return [asyncio.create_task(scheduler(session)), asyncio.create_task(listen_actions(session)), session]
+    return [asyncio.create_task(scheduler(session)), session]
 
 
 async def refresh_now():
